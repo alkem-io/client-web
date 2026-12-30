@@ -64,7 +64,10 @@ vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({
 }));
 vi.mock('@/main/userMessaging/calls/useRoomCallSession', () => ({ useRoomCallSession: () => calls.session }));
 vi.mock('@/main/userMessaging/calls/useActiveCallRooms', () => ({ useLiveCalls: () => calls.live }));
-vi.mock('@/main/userMessaging/calls/callOverlayStore', () => ({ openCall: calls.openCall }));
+vi.mock('@/main/userMessaging/calls/callOverlayStore', () => ({
+  openCall: calls.openCall,
+  useCallOverlay: () => null,
+}));
 vi.mock('@/main/userMessaging/calls/callDismissalStore', () => ({ dismissCall: calls.dismissCall }));
 const leaveGroup = vi.fn();
 
@@ -281,6 +284,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(groupChat);
     await user.click(screen.getByRole('button', { name: 'call.start' }));
     expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'start_call_voice',
     });
@@ -298,7 +302,11 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await user.click(screen.getByTestId('call-start'));
     // The voice intent opens the call with the camera off; the camera is turned on inside the call.
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_voice',
+    });
   });
 
   it('calls back from a missed call while no call runs, and offers no call back while one does', async () => {
@@ -308,7 +316,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     const { rerender } = render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.row.callBack' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!group:hs', intent: 'start_call_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_dm_voice',
+    });
 
     calls.session = { participants: ['@u1:hs'], participantCount: 1, isJoinedOnThisDevice: false, isJoinedHere: false };
     rerender(<UnifiedChatPanelConnector />);
@@ -321,7 +333,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.start' }));
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_voice',
+    });
   });
 
   it('shows nothing call-related when the conversation is not eligible', () => {
@@ -349,11 +365,13 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await user.click(screen.getByRole('button', { name: 'call.joinVideo' }));
     expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'join_existing',
     });
     await user.click(screen.getByRole('button', { name: 'call.joinAudio' }));
     expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'join_existing_voice',
     });
@@ -411,6 +429,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(directChat);
     await user.click(screen.getByRole('button', { name: 'call.start' }));
     expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'direct',
       matrixRoomId: '!direct:hs',
       intent: 'start_call_dm_voice',
     });
@@ -439,9 +458,17 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(screen.queryByTestId('call-banner-ringing')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-banner')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'call.joinVideo' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
     await user.click(screen.getByRole('button', { name: 'call.joinAudio' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm_voice',
+    });
   });
 
   const ringing = (media: 'voice' | 'video' = 'video') => {
@@ -463,7 +490,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-banner-ringing')).toHaveTextContent('call.banner.calling');
     await user.click(screen.getByRole('button', { name: 'call.banner.answer' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
     expect(calls.dismissCall).not.toHaveBeenCalled();
   });
 
@@ -483,7 +514,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.banner.answer' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm_voice',
+    });
   });
 
   it('declines a ringing call by sending the decline of its ring, then dismissing it in every tab, without joining', async () => {
@@ -557,7 +592,11 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await act(async () => listProps?.conversations[0].onJoinCall?.());
     expect(setSelectedConversationId).toHaveBeenCalledWith('group');
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'join_existing' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'join_existing',
+    });
   });
 
   it('joins a 1:1 call from its list row as a direct call', async () => {
@@ -566,7 +605,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await act(async () => listProps?.conversations[0].onJoinCall?.());
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
   });
 
   it('offers no Join on a row whose call this device is already in, as the banner does', () => {
