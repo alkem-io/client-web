@@ -534,11 +534,11 @@ describe('voice messages', () => {
     // As the server serves it: a blank body becomes the file name, and `info` gains the stored type and size.
     const served = {
       msgtype: 'm.audio',
-      body: 'Voice message.webm',
-      filename: 'Voice message.webm',
+      body: 'Voice message.ogg',
+      filename: 'Voice message.ogg',
       url: `mxc://${HS}/voice-1`,
       ...keys,
-      info: { duration: 3200, mimetype: 'video/webm', size: 1234 },
+      info: { duration: 3200, mimetype: 'audio/ogg', size: 1234 },
     };
     const [message] = projectMessages([event('m.room.message', served)], HS);
     expect(message.media?.voice).toEqual({ durationMs: 3200, waveform: [0, 512, 1024] });

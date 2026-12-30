@@ -435,8 +435,8 @@ describe('useConversationView — writes use the native Matrix API', () => {
       expect(
         await result.current.handleSendMessage('', {
           externalReference: 'mxc://hs/voice-1',
-          displayName: 'Voice message.webm',
-          mimeType: 'audio/webm',
+          displayName: 'Voice message.ogg',
+          mimeType: 'audio/ogg',
           voice: { durationMs: 3200, waveform: [0, 512, 1024] },
         })
       ).toBe(true);
@@ -448,7 +448,7 @@ describe('useConversationView — writes use the native Matrix API', () => {
         msgtype: 'm.audio',
         body: '',
         url: 'mxc://hs/voice-1',
-        filename: 'Voice message.webm',
+        filename: 'Voice message.ogg',
         info: { duration: 3200 },
         'org.matrix.msc1767.audio': { duration: 3200, waveform: [0, 512, 1024] },
         'org.matrix.msc3245.voice': {},

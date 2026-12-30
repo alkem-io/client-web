@@ -5,11 +5,15 @@ import { useVoiceMessage } from './useVoiceMessage';
 const WEBM = 'audio/webm;codecs=opus';
 const OGG = 'audio/ogg;codecs=opus';
 
+/** The smallest recording there is: an Opus header and one packet. */
+const RECORDED = new Uint8Array([0x63, 0xa2, 0x81, 1, 0xa3, 0x85, 0x81, 0, 0, 0x80, 0xf8]);
+
 const isTypeSupported = vi.fn<(mimeType: string) => boolean>();
 const getUserMedia = vi.fn();
 const decodeAudioData = vi.fn();
 const stopTrack = vi.fn();
 const recorders: StubRecorder[] = [];
+let recorded = [RECORDED];
 
 class StubRecorder {
   static isTypeSupported = isTypeSupported;
@@ -29,7 +33,7 @@ class StubRecorder {
   stop() {
     this.state = 'inactive';
     setTimeout(() => {
-      this.ondataavailable?.({ data: new Blob(['bytes']) });
+      this.ondataavailable?.({ data: new Blob(recorded) });
       this.onstop?.();
     });
   }
@@ -62,6 +66,7 @@ describe('useVoiceMessage', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     recorders.length = 0;
+    recorded = [RECORDED];
     stopTrack.mockReset();
     isTypeSupported.mockReset().mockImplementation(mimeType => mimeType === WEBM);
     getUserMedia.mockReset().mockResolvedValue(stream);
@@ -121,7 +126,8 @@ describe('useVoiceMessage', () => {
       waveform: [...Array(50).fill(512), ...Array(50).fill(1024)],
     });
     const file: File = onRecorded.mock.calls[0][0];
-    expect(file).toMatchObject({ name: 'Voice message.webm', type: 'audio/webm', size: 5 });
+    expect(file).toMatchObject({ name: 'Voice message.ogg', type: 'audio/ogg' });
+    expect(await file.slice(0, 4).text()).toBe('OggS');
     expect(result.current.startedAt).toBeUndefined();
     expect(onUnavailable).not.toHaveBeenCalled();
 
@@ -131,7 +137,11 @@ describe('useVoiceMessage', () => {
     act(() => both.result.current.finish());
     await advance(100);
     expect(recorders[1].options.mimeType).toBe(OGG);
-    expect(both.onRecorded.mock.calls[0][0]).toMatchObject({ name: 'Voice message.ogg', type: 'audio/ogg' });
+    expect(both.onRecorded.mock.calls[0][0]).toMatchObject({
+      name: 'Voice message.ogg',
+      type: 'audio/ogg',
+      size: RECORDED.length,
+    });
   });
 
   it('finishes when the 15:00 cap is reached', async () => {
@@ -167,6 +177,17 @@ describe('useVoiceMessage', () => {
     expect(onUnavailable).toHaveBeenCalledTimes(1);
     expect(onRecorded).not.toHaveBeenCalled();
     expect(stopTrack).toHaveBeenCalledTimes(2);
+    expect(result.current.startedAt).toBeUndefined();
+  });
+
+  it('sends nothing when the browser recorded no audio', async () => {
+    recorded = [];
+    const { result, onRecorded, onUnavailable, start } = renderVoice();
+    await start();
+    act(() => result.current.finish());
+    await advance(100);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(onRecorded).not.toHaveBeenCalled();
     expect(result.current.startedAt).toBeUndefined();
   });
 

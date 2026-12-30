@@ -1,27 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_WAVEFORM_VALUE, type MessageAttachment } from '@/crd/components/comment/types';
+import { webmToOgg } from './webmToOgg';
 
 const MAX_DURATION_MS = 900_000;
 const WAVEFORM_LENGTH = 100;
 
-/** Opus in the containers the chat accepts, the one Element records in first. */
-const VOICE_FORMATS = [
-  { mimeType: 'audio/ogg;codecs=opus', fileType: 'audio/ogg', extension: '.ogg' },
-  { mimeType: 'audio/webm;codecs=opus', fileType: 'audio/webm', extension: '.webm' },
-];
+const OGG = 'audio/ogg;codecs=opus';
+/** Voice messages are Opus in Ogg. Only some browsers record that; the others record the same audio in WebM. */
+const RECORDING_TYPES = [OGG, 'audio/webm;codecs=opus'];
 
-type VoiceFormat = (typeof VOICE_FORMATS)[number];
 type Recording = {
   recorder: MediaRecorder;
-  format: VoiceFormat;
+  mimeType: string;
   startedAt: number;
   chunks: Blob[];
   cap: ReturnType<typeof setTimeout>;
 };
 
-const supportedFormat = (): VoiceFormat | undefined =>
+const supportedType = () =>
   navigator.mediaDevices && typeof MediaRecorder !== 'undefined'
-    ? VOICE_FORMATS.find(({ mimeType }) => MediaRecorder.isTypeSupported(mimeType))
+    ? RECORDING_TYPES.find(mimeType => MediaRecorder.isTypeSupported(mimeType))
     : undefined;
 
 const stopTracks = (stream: MediaStream) => {
@@ -29,10 +27,10 @@ const stopTracks = (stream: MediaStream) => {
 };
 
 /** The loudness peaks of a recording, scaled to its loudest one; empty when the browser cannot decode it. */
-const waveformOf = async (file: File): Promise<number[]> => {
+const waveformOf = async (recorded: ArrayBuffer): Promise<number[]> => {
   try {
     // The low sample rate keeps a long recording small in memory.
-    const decoded = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(await file.arrayBuffer());
+    const decoded = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(recorded);
     const data = decoded.getChannelData(0);
     const peaks = new Array<number>(WAVEFORM_LENGTH).fill(0);
     for (let index = 0; index < data.length; index++) {
@@ -48,7 +46,7 @@ const waveformOf = async (file: File): Promise<number[]> => {
 
 type UseVoiceMessageParams = {
   onRecorded: (file: File, voice: NonNullable<MessageAttachment['voice']>) => void;
-  /** The microphone could not be opened, or the browser ended the recording. */
+  /** The microphone could not be opened, or the recording ended without audio to send. */
   onUnavailable: () => void;
 };
 
@@ -82,19 +80,30 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
 
   const finish = () => {
     const finishedAt = Date.now();
-    stop(async ({ format, chunks, startedAt }) => {
-      const file = new File(chunks, `Voice message${format.extension}`, { type: format.fileType });
-      const waveform = await waveformOf(file);
+    stop(async ({ mimeType, chunks, startedAt }) => {
+      const recorded = await new Blob(chunks).arrayBuffer();
+      let file: File;
+      try {
+        file = new File(mimeType === OGG ? chunks : webmToOgg(recorded), 'Voice message.ogg', { type: 'audio/ogg' });
+      } catch {
+        // Stopped before the browser recorded anything.
+        if (disposed.current) return;
+        clear();
+        callbacks.current.onUnavailable();
+        return;
+      }
+      // Last, because decoding empties the buffer.
+      const waveform = await waveformOf(recorded);
       if (disposed.current) return;
       clear();
       callbacks.current.onRecorded(file, { durationMs: Math.max(1, finishedAt - startedAt), waveform });
     });
   };
 
-  const format = supportedFormat();
+  const mimeType = supportedType();
 
   const start = async () => {
-    if (!format || pending.current || recording.current) return;
+    if (!mimeType || pending.current || recording.current) return;
     pending.current = true;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined);
     pending.current = false;
@@ -108,7 +117,7 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
     }
     let recorder: MediaRecorder;
     try {
-      recorder = new MediaRecorder(stream, { mimeType: format.mimeType, audioBitsPerSecond: 32000 });
+      recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
       recorder.start();
     } catch {
       stopTracks(stream);
@@ -126,7 +135,7 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
       callbacks.current.onUnavailable();
     };
     const now = Date.now();
-    recording.current = { recorder, format, startedAt: now, chunks, cap };
+    recording.current = { recorder, mimeType, startedAt: now, chunks, cap };
     setStartedAt(now);
   };
 
@@ -138,5 +147,5 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
     };
   }, []);
 
-  return { supported: format !== undefined, startedAt, start, cancel, finish };
+  return { supported: mimeType !== undefined, startedAt, start, cancel, finish };
 };

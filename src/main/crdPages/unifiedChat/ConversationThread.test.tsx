@@ -613,6 +613,8 @@ describe('edits', () => {
 describe('voice messages', () => {
   const isTypeSupported = vi.fn<(mimeType: string) => boolean>();
   const getUserMedia = vi.fn();
+  /** The smallest recording there is: an Opus header and one packet. */
+  const RECORDED = new Uint8Array([0x63, 0xa2, 0x81, 1, 0xa3, 0x85, 0x81, 0, 0, 0x80, 0xf8]);
   class StubRecorder {
     static isTypeSupported = isTypeSupported;
     state = 'inactive';
@@ -625,7 +627,7 @@ describe('voice messages', () => {
     stop() {
       this.state = 'inactive';
       queueMicrotask(() => {
-        this.ondataavailable?.({ data: new Blob(['bytes']) });
+        this.ondataavailable?.({ data: new Blob([RECORDED]) });
         this.onstop?.();
       });
     }
@@ -680,8 +682,8 @@ describe('voice messages', () => {
     await waitFor(() =>
       expect(send).toHaveBeenCalledExactlyOnceWith('', {
         externalReference: 'mxc://matrix.test/media-1',
-        displayName: 'Voice message.webm',
-        mimeType: 'audio/webm',
+        displayName: 'Voice message.ogg',
+        mimeType: 'audio/ogg',
         voice: { durationMs: expect.any(Number), waveform: Array(100).fill(1024) },
       })
     );

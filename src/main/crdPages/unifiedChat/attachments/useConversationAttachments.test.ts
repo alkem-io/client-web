@@ -573,7 +573,7 @@ describe('composer options', () => {
 
 describe('voice recordings', () => {
   const voice = { durationMs: 3200, waveform: [0, 512, 1024] };
-  const recording = () => file('Voice message.webm', 'audio/webm');
+  const recording = () => file('Voice message.ogg', 'audio/ogg');
 
   beforeEach(() => {
     mockUpload.mockReset();
@@ -595,14 +595,14 @@ describe('voice recordings', () => {
     expect(mockUpload).toHaveBeenCalledExactlyOnceWith(
       'POST',
       '/upload',
-      { filename: 'Voice message.webm' },
+      { filename: 'Voice message.ogg' },
       recorded,
-      expect.objectContaining({ headers: { 'Content-Type': 'audio/webm' } })
+      expect.objectContaining({ headers: { 'Content-Type': 'audio/ogg' } })
     );
     expect(sendEvent).toHaveBeenCalledExactlyOnceWith('', {
       externalReference: 'mxc://matrix.test/voice-1',
-      displayName: 'Voice message.webm',
-      mimeType: 'audio/webm',
+      displayName: 'Voice message.ogg',
+      mimeType: 'audio/ogg',
       voice,
     });
     expect(result.current.isSending).toBe(false);
