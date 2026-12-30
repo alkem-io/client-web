@@ -1,4 +1,4 @@
-import type { IEvent, MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
+import type { ConditionKind, IEvent, MatrixClient, MatrixEvent, PushRuleKind, Room, RoomEvent } from 'matrix-js-sdk';
 import type { IContextResponse } from 'matrix-js-sdk/lib/@types/requests';
 import { Method } from 'matrix-js-sdk/lib/http-api/method';
 import { contentOf } from '@/core/matrix/editRelations';
@@ -15,14 +15,16 @@ const ROOM_TAGS = 'Room.tags';
 const ROOM_UNREAD_NOTIFICATIONS = 'Room.UnreadNotifications' as RoomEvent.UnreadNotifications;
 const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
+const CLIENT_ACCOUNT_DATA = 'accountData';
+const PUSH_RULES = 'm.push_rules';
+const OVERRIDE_RULE = 'override' as PushRuleKind.Override;
+const EVENT_MATCH = 'event_match' as ConditionKind.EventMatch;
 const DIRECTION_BACKWARD = 'b';
 const NOTIFICATION_TOTAL = 'total';
 const SPACE_PARENT = 'm.space.parent';
 // A pin is the user's own favourite tag on the room, so every client of the
 // account sees it; other members of the room do not.
 const FAVOURITE_TAG = 'm.favourite';
-// A mute is the user's own tag on the room in the same way: the chat sound and push skip the room.
-const MUTED_TAG = 'io.alkemio.muted';
 const HISTORY_DEPTH = 1000;
 const HISTORY_PAGE_SIZE = 100;
 
@@ -85,7 +87,20 @@ const nativeEntityId = (matrixId: string, sigil: '@' | '!', client: MatrixClient
 
 const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
 
-const isMuted = (room: Room): boolean => MUTED_TAG in room.tags;
+// A mute is the user's own override push rule for the room, the rule stock Element writes, so every client of the
+// account sees it; the homeserver's counts and pushes and the chat sound skip the room.
+const isMuted = (client: MatrixClient, roomId: string): boolean =>
+  client.pushRules?.global?.override?.some(
+    rule => rule.rule_id === roomId && rule.enabled && !rule.actions.some(action => action === 'notify')
+  ) ?? false;
+
+const writeMute = (client: MatrixClient, roomId: string, muted: boolean): Promise<unknown> =>
+  muted
+    ? client.addPushRule('global', OVERRIDE_RULE, roomId, {
+        actions: [],
+        conditions: [{ kind: EVENT_MATCH, key: 'room_id', pattern: roomId }],
+      })
+    : client.deletePushRule('global', OVERRIDE_RULE, roomId);
 
 // The platform places a Space's own rooms (its updates, the comments of its posts and forum discussions) in that
 // Space with a parent edge; a direct or group conversation never has one. A page showing such a room keeps it in the
@@ -165,6 +180,7 @@ const notificationCount = (room: Room): number =>
   room.getUnreadNotificationCount(NOTIFICATION_TOTAL as Parameters<Room['getUnreadNotificationCount']>[0]) ?? 0;
 
 export {
+  CLIENT_ACCOUNT_DATA,
   CLIENT_ROOM,
   CLIENT_SYNC,
   FAVOURITE_TAG,
@@ -179,12 +195,12 @@ export {
   joinedConversationId,
   liveEvents,
   type MatrixHistoryResponse,
-  MUTED_TAG,
   nativeEntityId,
   nativeMatrixId,
   nativeMatrixIdForServer,
   notificationCount,
   ownUserId,
+  PUSH_RULES,
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_RECEIPT,
   ROOM_REDACTION,
@@ -196,4 +212,5 @@ export {
   readRoomHistory,
   resolveMatrixRoomId,
   toRawEvent,
+  writeMute,
 };

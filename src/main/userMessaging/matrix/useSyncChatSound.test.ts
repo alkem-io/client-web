@@ -64,7 +64,17 @@ const room = (id: string, tags: Record<string, object> = {}, spaceParent = false
 
 const makeClient = (initialSyncComplete: boolean) => {
   const handlers = new Map<string, (...args: unknown[]) => void>();
+  // The conversations the user's override push rules mute.
+  const muted = new Set<string>();
   return {
+    mute: (id: string) => muted.add(`!${id}:${HS}`),
+    pushRules: {
+      global: {
+        get override() {
+          return [...muted].map(roomId => ({ rule_id: roomId, default: false, enabled: true, actions: [] }));
+        },
+      },
+    },
     getUserId: () => ME,
     isInitialSyncComplete: () => initialSyncComplete,
     on: (name: string, handler: (...args: unknown[]) => void) => handlers.set(name, handler),
@@ -238,17 +248,18 @@ describe('useSyncChatSound', () => {
     expect(harness.playSound).not.toHaveBeenCalled();
   });
 
-  it('uses the room tag for a new message before the first summary arrives', () => {
+  it('uses the push rule for a new message before the first summary arrives', () => {
     const client = makeClient(true);
     harness.client = client;
+    client.mute(CONV);
     renderHook(() => useSyncChatSound());
 
-    client.emit('Room.timeline', message(), room(CONV, { 'io.alkemio.muted': {} }), false, false, live);
+    client.emit('Room.timeline', message(), room(CONV), false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
   });
 
-  it('stays silent for a conversation the user just muted, before the tag syncs back', () => {
+  it('stays silent for a conversation the user just muted, before the push rule syncs back', () => {
     const client = makeClient(true);
     harness.client = client;
     harness.summaries.set(CONV, { muted: true });
@@ -259,13 +270,14 @@ describe('useSyncChatSound', () => {
     expect(harness.playSound).not.toHaveBeenCalled();
   });
 
-  it('plays for a conversation the user just unmuted, before the tag syncs back', () => {
+  it('plays for a conversation the user just unmuted, before the push rule syncs back', () => {
     const client = makeClient(true);
     harness.client = client;
+    client.mute(CONV);
     harness.summaries.set(CONV, { muted: false });
     renderHook(() => useSyncChatSound());
 
-    client.emit('Room.timeline', message(), room(CONV, { 'io.alkemio.muted': {} }), false, false, live);
+    client.emit('Room.timeline', message(), room(CONV), false, false, live);
 
     expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('chat');
   });
@@ -287,7 +299,7 @@ describe('useSyncChatSound', () => {
     expect(harness.playSound).not.toHaveBeenCalled();
   });
 
-  it.each(['local toggle', 'synced tag'] as const)('stops the current ring when muted by %s', source => {
+  it.each(['local toggle', 'synced push rule'] as const)('stops the current ring when muted by %s', source => {
     const client = makeClient(true);
     const conv = room(CONV);
     harness.client = client;
@@ -310,8 +322,8 @@ describe('useSyncChatSound', () => {
       harness.summaries.set(CONV, { muted: true });
       for (const listener of harness.summaryListeners) listener();
     } else {
-      conv.tags['io.alkemio.muted'] = {};
-      client.emit('Room.tags', {}, conv);
+      client.mute(CONV);
+      client.emit('accountData', { getType: () => 'm.push_rules' });
     }
 
     expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
