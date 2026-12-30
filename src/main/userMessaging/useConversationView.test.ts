@@ -351,6 +351,22 @@ describe('useConversationView — writes use the native Matrix API', () => {
     );
   });
 
+  it('an image with text is one event, whose caption carries a mention as a text message does', async () => {
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+    const photo = { externalReference: 'mxc://hs/media-1', displayName: 'photo.png', mimeType: 'image/png' };
+    const image = { msgtype: 'm.image', url: 'mxc://hs/media-1', filename: 'photo.png' };
+
+    await act(async () => {
+      await result.current.handleSendMessage('**look**', photo);
+      await result.current.handleSendMessage('hi @Ann', photo, undefined, mention);
+    });
+
+    expect(sendEventMock.mock.calls.map(call => call[2])).toEqual([
+      { ...image, body: '**look**' },
+      { ...image, body: 'hi @Ann', ...mentioned },
+    ]);
+  });
+
   it('a reply with a mention keeps its relation', async () => {
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
 

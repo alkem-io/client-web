@@ -27,8 +27,8 @@ type Props = Omit<
   /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
   canReply?: boolean;
   /**
-   * `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes
-   * it an edit, and `alreadyMentioned` names the people the edited message mentions already.
+   * `replyToEventId` rides only on a text send; an attachment send, captioned or not, carries no reply.
+   * `replacesEventId` makes it an edit, and `alreadyMentioned` names the people the edited message mentions already.
    */
   sendEvent: (
     ...args: [
@@ -81,7 +81,8 @@ export function ConversationThread({
   const { storageConfig } = useConversationStorageConfig(attachmentsAllowed ? conversationId : undefined);
   const files = useConversationAttachments(
     attachmentsAllowed ? storageConfig : undefined,
-    roomId ? { roomID: roomId } : undefined
+    roomId ? { roomID: roomId } : undefined,
+    { textWithAttachment: true }
   );
   const [replyToEventId, setReplyToEventId] = useState<string>();
   // Counts the reader's own choices of what to reply to, cancelling included.
@@ -116,11 +117,12 @@ export function ConversationThread({
     view.onDraftChange?.(getDraft(conversationId) ?? '');
   };
 
-  // The draft and the reply leave the composer together and, when the send is not confirmed, come back
-  // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
+  // The draft, sent on its own or as the caption of a file, and the reply leave the composer together and,
+  // when the send is not confirmed, come back together, unless the reader has chosen or cancelled a reply since: that later choice stands.
   // A promise chain rather than `try`/`finally`: React Compiler skips a component that has one.
   const sendWithDraft = (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
-    if (attachmentUpload) return sendEvent(text, attachmentUpload);
+    // A file without a caption leaves the draft alone: the text went with an earlier file, or there was none.
+    if (attachmentUpload && !text) return sendEvent(text, attachmentUpload);
     clearDraft(conversationId);
     setReplyToEventId(undefined);
     const choicesAtSend = replyChoices.current;
@@ -128,7 +130,7 @@ export function ConversationThread({
       setDraft(conversationId, text);
       if (replyChoices.current === choicesAtSend) setReplyToEventId(sentReplyId);
     };
-    return sendEvent(text, undefined, sentReplyId).then(
+    return sendEvent(text, attachmentUpload, sentReplyId).then(
       confirmed => {
         if (!confirmed) restore();
         return confirmed;
