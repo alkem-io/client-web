@@ -107,6 +107,8 @@
   },
   "thread": {
     "back": "Terug naar gesprekken",
+    "backUnread_one": "Terug naar gesprekken, {{count}} andere chat met ongelezen berichten",
+    "backUnread_other": "Terug naar gesprekken, {{count}} andere chats met ongelezen berichten",
     "loading": "Berichten laden",
     "loadingOlder": "Oudere berichten laden",
     "jumpToLatest": "Naar de nieuwste berichten",

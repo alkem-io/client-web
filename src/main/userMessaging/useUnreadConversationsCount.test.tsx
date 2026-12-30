@@ -97,6 +97,28 @@ describe('useUnreadConversationsCount', () => {
     expect(client.createMessagesRequest).not.toHaveBeenCalled();
   });
 
+  it('leaves the excluded conversation out, its call included, and follows the others as they change', () => {
+    harness.unread = { [a]: 2 };
+    const { result } = renderHook(() => useUnreadConversationsCount(a));
+    act(() => setIncomingCallRooms(new Map([[a, null]])));
+    expect(result.current).toBe(0);
+
+    act(() => rooms[1].setUnreadCount(4));
+    expect(result.current).toBe(1);
+    act(() => rooms[1].setUnreadCount(0));
+    expect(result.current).toBe(0);
+
+    act(() =>
+      setIncomingCallRooms(
+        new Map([
+          [a, null],
+          [b, null],
+        ])
+      )
+    );
+    expect(result.current).toBe(1);
+  });
+
   it('counts a conversation with a call the user is not in, once even when it also has unread messages', () => {
     harness.unread = { [a]: 2 };
     const { result } = renderHook(() => useUnreadConversationsCount());

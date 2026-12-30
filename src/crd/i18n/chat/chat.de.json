@@ -107,6 +107,8 @@
   },
   "thread": {
     "back": "Zurück zu den Unterhaltungen",
+    "backUnread_one": "Zurück zu den Unterhaltungen, {{count}} weiterer Chat mit ungelesenen Nachrichten",
+    "backUnread_other": "Zurück zu den Unterhaltungen, {{count}} weitere Chats mit ungelesenen Nachrichten",
     "loading": "Nachrichten werden geladen",
     "loadingOlder": "Ältere Nachrichten werden geladen",
     "jumpToLatest": "Zu den neuesten Nachrichten",
