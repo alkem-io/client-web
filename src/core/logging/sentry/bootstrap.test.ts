@@ -184,6 +184,25 @@ describe('sentry bootstrap consent gate', () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a real span recorded before consent was withdrawn, and sends it with consent', async () => {
+    // Every trace started below is sampled: a trace draws its sampling number when it starts.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const recordSpan = (name: string) => Sentry.startNewTrace(() => Sentry.startSpan({ name }, () => {}));
+    writeConsent(ACCEPTED);
+    bootstrap(true, DSN, 'test');
+    const spanIsSent = async (name: string) => {
+      await Sentry.flush(100);
+      return sent.mock.calls.some(([envelope]) => JSON.stringify(envelope).includes(name));
+    };
+
+    recordSpan('with consent');
+    expect(await spanIsSent('with consent')).toBe(true);
+
+    recordSpan('before the withdrawal');
+    writeConsent(ONLY_NECESSARY);
+    expect(await spanIsSent('before the withdrawal')).toBe(false);
+  });
+
   it('sends error events without consent', async () => {
     bootstrap(true, DSN, 'test');
 
