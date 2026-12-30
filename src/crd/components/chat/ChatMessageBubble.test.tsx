@@ -222,7 +222,7 @@ describe('ChatMessageBubble', () => {
       const { container } = render(
         <ChatMessageBubble message={{ ...baseMessage, content: 'Voice message', attachments: [voice] }} />
       );
-      expect(bubbleOf(container)).not.toBeInTheDocument();
+      expect(container).not.toHaveTextContent('Voice message');
       expect(container.querySelector('audio')).toBeInTheDocument();
     });
   });

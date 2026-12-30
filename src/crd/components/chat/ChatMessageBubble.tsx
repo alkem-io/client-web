@@ -259,7 +259,7 @@ export function ChatMessageBubble({
   // Presses on the message's own controls — reaction pills, links — pass.
   const handleSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
     if (!onReply || event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
-    if ((event.target as HTMLElement).closest('button, a')) return;
+    if ((event.target as HTMLElement).closest('button, a, input')) return;
     // A second finger does not take over a drag already under way.
     if (swipeRef.current?.dragging) return;
     swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
@@ -391,7 +391,7 @@ export function ChatMessageBubble({
         ) : (
           // Without text the attachments are the message's visible box.
           wrap(
-            <div className="mt-0.5 rounded-lg">
+            <div className="mt-0.5 max-w-full rounded-lg">
               <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
             </div>
           )

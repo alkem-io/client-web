@@ -329,10 +329,11 @@ describe('ChatThreadView — exact time on demand', () => {
       voice: { durationMs: 7300, waveform: [] },
     };
     const { container } = renderThread([msg(at(14, 9, 12), { content: 'Voice message', attachments: [voice] })]);
-    const audio = container.querySelector('audio') as HTMLAudioElement;
-    const row = audio.closest('[data-chat-message]') as HTMLElement;
-    expect(row).not.toBeNull();
-    fireEvent.pointerUp(audio, { pointerType: 'touch' });
+    const row = container.querySelector('[data-chat-message]') as HTMLElement;
+    fireEvent.pointerUp(within(row).getByRole('slider'), { pointerType: 'touch' });
+    fireEvent.pointerUp(within(row).getByRole('button', { name: 'messageAttachments.playVoice' }), {
+      pointerType: 'touch',
+    });
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 });

@@ -8,9 +8,9 @@ import {
 } from '@/crd/components/callout/CalloutMediaGalleryCarousel';
 import { formatBytes } from '@/crd/lib/formatBytes';
 import { cn } from '@/crd/lib/utils';
-import { formatVoiceDuration } from '@/crd/lib/voice';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
-import { MAX_WAVEFORM_VALUE, type MessageAttachment } from './types';
+import type { MessageAttachment } from './types';
+import { VoicePlayer } from './VoicePlayer';
 
 type MessageAttachmentsProps = {
   attachments: MessageAttachment[];
@@ -51,8 +51,8 @@ async function downloadOriginal(load: (signal: AbortSignal) => Promise<Blob>, na
  * Renders the media attachments on a message. Images show an inline preview
  * that opens the message's media in an in-page viewer; videos use native
  * controls without preloading the timeline, plus an expand control into the
- * same viewer. Voice messages play inline with native controls beside a static
- * waveform, whatever their MIME type. Other types render a downloadable file chip.
+ * same viewer. Voice messages play inline in a
+ * `VoicePlayer`, whatever their MIME type. Other types render a downloadable file chip.
  * `url` is the integration-supplied media resource,
  * so web- and Element-origin attachments render identically. Images that fail
  * to load degrade to the same downloadable chip with an "unavailable" hint.
@@ -132,6 +132,7 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
               onFailed={markFailed(attachment, index)}
               onResolved={markResolved(attachment, index)}
               saveOriginal={saveOriginal}
+              isOwn={align === 'end'}
             />
           </li>
         ))}
@@ -180,7 +181,9 @@ function AttachmentResource({
   onFailed,
   onResolved,
   saveOriginal,
+  isOwn,
 }: InlineMediaProps & {
+  isOwn: boolean;
   onResolved: (url: string) => void;
   saveOriginal: (load: (signal: AbortSignal) => Promise<Blob>, name: string) => void;
 }) {
@@ -217,13 +220,21 @@ function AttachmentResource({
 
   if (id && load && (resource?.id !== id || resource.load !== load)) {
     return (
-      <output aria-label={t('messageAttachments.loading')} className="block h-32 animate-pulse rounded-lg bg-muted" />
+      <output
+        aria-label={t('messageAttachments.loading')}
+        className={cn(
+          'block animate-pulse bg-muted',
+          attachment.voice ? 'h-12 w-64 max-w-full rounded-2xl' : 'h-32 rounded-lg'
+        )}
+      />
     );
   }
 
   const url = id && load ? resource?.url : isHttpUrl(attachment.url) ? attachment.url : undefined;
   const resolved = { ...attachment, url };
-  if (resolved.voice) return <AttachmentVoice attachment={resolved} voice={resolved.voice} />;
+  if (resolved.voice) {
+    return <AttachmentVoice attachment={resolved} voice={resolved.voice} isOwn={isOwn} />;
+  }
   if (isImage(resolved.mimeType)) {
     return (
       <AttachmentImage
@@ -365,22 +376,13 @@ function AttachmentVideo({ attachment, onOpen, onFailed }: InlineMediaProps) {
   );
 }
 
-const VOICE_BAR_COUNT = 40;
-
-/** Exactly VOICE_BAR_COUNT peaks: each bar is the max of its waveform slice, so a
- *  long waveform is downsampled and a short one stretched; empty gives flat bars. */
-const barsOf = (waveform: number[]): number[] =>
-  Array.from({ length: VOICE_BAR_COUNT }, (_, index) => {
-    const start = Math.floor((index * waveform.length) / VOICE_BAR_COUNT);
-    const end = Math.max(Math.floor(((index + 1) * waveform.length) / VOICE_BAR_COUNT), start + 1);
-    return Math.max(0, ...waveform.slice(start, end));
-  });
-
 function AttachmentVoice({
   attachment,
   voice,
+  isOwn,
 }: {
   attachment: MessageAttachment;
+  isOwn: boolean;
   voice: NonNullable<MessageAttachment['voice']>;
 }) {
   const { t } = useTranslation('crd-common');
@@ -395,38 +397,17 @@ function AttachmentVoice({
   }
 
   return (
-    <div className="flex w-80 max-w-full flex-col gap-1.5 rounded-lg border border-border bg-background p-2">
-      <div className="flex items-center gap-2">
-        <div aria-hidden="true" className="flex h-8 flex-1 items-center gap-px">
-          {barsOf(voice.waveform).map((peak, index) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed-length strip whose bars never reorder
-              key={index}
-              data-voice-bar=""
-              className="flex-1 rounded-full bg-muted-foreground"
-              style={{ height: `${Math.max(peak / MAX_WAVEFORM_VALUE, 0.1) * 100}%` }}
-            />
-          ))}
-        </div>
-        {voice.durationMs !== undefined && (
-          <span className="text-caption tabular-nums text-muted-foreground">
-            {formatVoiceDuration(voice.durationMs)}
-          </span>
-        )}
-      </div>
-      {/* biome-ignore lint/a11y/useMediaCaption: no caption track is available for voice messages */}
-      <audio
-        src={attachment.url}
-        controls={true}
-        preload="none"
-        aria-label={attachment.displayName}
-        onError={() => {
-          setFailed(true);
-          attachment.onLoadError?.();
-        }}
-        className="block w-full"
-      />
-    </div>
+    <VoicePlayer
+      // A new file starts from its beginning.
+      key={attachment.url}
+      src={attachment.url}
+      voice={voice}
+      isOwn={isOwn}
+      onError={() => {
+        setFailed(true);
+        attachment.onLoadError?.();
+      }}
+    />
   );
 }
 

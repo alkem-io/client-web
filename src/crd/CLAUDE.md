@@ -59,6 +59,11 @@ handle `<img> onLoad` locally. Lifting these into consumers would force a
 per-item wrapper component wherever the media sits in a list, for no behavioural
 change.
 
+The same goes for a component that draws its own controls for a media element it
+renders: playing, pausing and seeking *that element*, and mirroring its `onPlay`,
+`onPause`, `onEnded` and `onLoadedMetadata` into local state, stay inside it
+(`VoicePlayer.tsx`).
+
 Still a prop, as always, if the *consumer* needs to know: a card that reports a
 broken preview upward takes an `onPreviewError` prop. The exception covers
 rendering state the component keeps to itself, nothing more.

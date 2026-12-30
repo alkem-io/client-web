@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { MessageAttachments } from './MessageAttachments';
 import type { MessageAttachment } from './types';
 
@@ -476,25 +476,90 @@ describe('voice messages', () => {
   const MIN_BAR = '10%';
   const barHeights = (container: HTMLElement) =>
     Array.from(container.querySelectorAll<HTMLElement>('[data-voice-bar]'), bar => bar.style.height);
+  const getAudio = (container: HTMLElement) => container.querySelector('audio') as HTMLAudioElement;
   const queryAudio = (container: HTMLElement) => container.querySelector('audio');
 
-  test.each(['audio/ogg', 'video/webm', 'image/png'])(
-    'plays an Element voice message inline with native controls (%s)',
-    mimeType => {
-      const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, mimeType }]} />);
-      const player = screen.getByLabelText('Voice message');
-      expect(player.tagName).toBe('AUDIO');
-      expect(player).toHaveAttribute('controls');
-      expect(player).toHaveAttribute('preload', 'none');
-      expect(player).toHaveAttribute('src', voiceMsg.url);
-      expect(container.querySelectorAll('[data-voice-bar]')).toHaveLength(40);
+  test.each(['audio/ogg', 'video/webm', 'image/png'])('plays an Element voice message inline (%s)', mimeType => {
+    const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, mimeType }]} />);
+    expect(screen.getByRole('button', { name: 'messageAttachments.playVoice' })).toBeInTheDocument();
+    expect(getAudio(container)).toHaveAttribute('preload', 'none');
+    expect(getAudio(container)).toHaveAttribute('src', voiceMsg.url);
+    expect(container.querySelectorAll('[data-voice-bar]')).toHaveLength(40);
+    expect(screen.getByText('0:07')).toBeInTheDocument();
+    expect(within(screen.getByRole('listitem')).queryByRole('link')).toBeNull();
+    expect(container.querySelector('video')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'messageAttachments.openMedia:Voice message' })).toBeNull();
+  });
+
+  describe('playback', () => {
+    beforeEach(() => {
+      // jsdom has no playback: these do what a browser's do, events included.
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLMediaElement) {
+        fireEvent.play(this);
+      });
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+        fireEvent.pause(this);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+    const playButtons = () => screen.queryAllByRole('button', { name: 'messageAttachments.playVoice' });
+    const pauseButtons = () => screen.queryAllByRole('button', { name: 'messageAttachments.pauseVoice' });
+    const playedBars = (container: HTMLElement) => container.querySelectorAll('[data-voice-bar="played"]').length;
+
+    test('plays, pauses, and starts over once it has ended', () => {
+      const { container } = render(<MessageAttachments attachments={[voiceMsg]} />);
+      fireEvent.click(playButtons()[0]);
+      expect(pauseButtons()).toHaveLength(1);
+      fireEvent.click(pauseButtons()[0]);
+      expect(playButtons()).toHaveLength(1);
+
+      fireEvent.change(screen.getByRole('slider'), { target: { value: '20' } });
+      fireEvent.ended(getAudio(container));
+      expect(playedBars(container)).toBe(0);
       expect(screen.getByText('0:07')).toBeInTheDocument();
-      expect(within(screen.getByRole('listitem')).queryByRole('link')).toBeNull();
-      expect(container.querySelector('video')).toBeNull();
-      expect(container.querySelector('img')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'messageAttachments.openMedia:Voice message' })).toBeNull();
-    }
-  );
+    });
+
+    test('starting one voice message pauses the other, and no other sound on the page', () => {
+      const call = document.body.appendChild(document.createElement('audio'));
+      render(<MessageAttachments attachments={[voiceMsg, { ...voiceMsg, id: 'att-voice-2' }]} />);
+      fireEvent.click(playButtons()[0]);
+      fireEvent.click(playButtons()[0]);
+      expect(pauseButtons()).toHaveLength(1);
+      expect(playButtons()).toHaveLength(1);
+      expect(vi.mocked(HTMLMediaElement.prototype.pause).mock.contexts).not.toContain(call);
+      call.remove();
+    });
+
+    test('the waveform seeks and fills up to the position', () => {
+      const { container } = render(<MessageAttachments attachments={[voiceMsg]} />);
+      fireEvent.change(screen.getByRole('slider', { name: 'messageAttachments.seekVoice' }), {
+        target: { value: '20' },
+      });
+      expect(getAudio(container).currentTime).toBeCloseTo(3.65);
+      expect(playedBars(container)).toBe(20);
+      expect(screen.getByText('0:03')).toBeInTheDocument();
+      expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '0:03');
+    });
+
+    test('takes the length from the file once it is known, when that is a length', () => {
+      const { container } = render(<MessageAttachments attachments={[voiceMsg]} />);
+      const audio = getAudio(container);
+      Object.defineProperty(audio, 'duration', { configurable: true, value: Number.POSITIVE_INFINITY });
+      fireEvent.loadedMetadata(audio);
+      expect(screen.getByText('0:07')).toBeInTheDocument();
+      Object.defineProperty(audio, 'duration', { configurable: true, value: 12 });
+      fireEvent.loadedMetadata(audio);
+      expect(screen.getByText('0:12')).toBeInTheDocument();
+    });
+  });
+
+  test('a quiet recording shows its shape, scaled to its own loudest peak', () => {
+    const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, voice: { waveform: [10, 20] } }]} />);
+    expect(barHeights(container)).toEqual([...Array(20).fill('50%'), ...Array(20).fill('100%')]);
+  });
 
   test('resamples a waveform to 40 bars by slice peak', () => {
     const { container, rerender } = render(
@@ -512,14 +577,19 @@ describe('voice messages', () => {
     const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, voice: { waveform: [] } }]} />);
     expect(barHeights(container)).toEqual(Array(40).fill(MIN_BAR));
     expect(screen.queryByText(/\d+:\d\d/)).toBeNull();
+    expect(screen.getByRole('slider')).toBeDisabled();
     expect(queryAudio(container)).not.toBeNull();
   });
 
-  test('formats a duration of a minute or more as m:ss', () => {
+  test('rounds a length to the second, never to 0:00, and writes minutes as m:ss', () => {
     const { rerender } = render(
       <MessageAttachments attachments={[{ ...voiceMsg, voice: { durationMs: 65000, waveform: [] } }]} />
     );
     expect(screen.getByText('1:05')).toBeInTheDocument();
+    rerender(<MessageAttachments attachments={[{ ...voiceMsg, voice: { durationMs: 1700, waveform: [] } }]} />);
+    expect(screen.getByText('0:02')).toBeInTheDocument();
+    rerender(<MessageAttachments attachments={[{ ...voiceMsg, voice: { durationMs: 300, waveform: [] } }]} />);
+    expect(screen.getByText('0:01')).toBeInTheDocument();
     rerender(<MessageAttachments attachments={[{ ...voiceMsg, voice: { durationMs: 900000, waveform: [] } }]} />);
     expect(screen.getByText('15:00')).toBeInTheDocument();
   });
@@ -529,7 +599,7 @@ describe('voice messages', () => {
     const attachment = { ...voiceMsg, onLoadError };
     const { container, rerender } = render(<MessageAttachments attachments={[attachment]} />);
 
-    fireEvent.error(screen.getByLabelText('Voice message'));
+    fireEvent.error(getAudio(container));
     expect(screen.getByText('messageAttachments.voiceUnavailableHint')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'messageAttachments.download:Voice message' })).toHaveAttribute(
       'href',
@@ -542,12 +612,12 @@ describe('voice messages', () => {
     expect(queryAudio(container)).not.toBeNull();
     expect(screen.queryByText('messageAttachments.voiceUnavailableHint')).toBeNull();
 
-    fireEvent.error(screen.getByLabelText('Voice message'));
+    fireEvent.error(getAudio(container));
     expect(screen.getByText('messageAttachments.voiceUnavailableHint')).toBeInTheDocument();
 
     const rehomed = { ...attachment, retryKey: 1, url: `${voiceMsg.url}-rehomed` };
     rerender(<MessageAttachments attachments={[rehomed]} />);
-    expect(screen.getByLabelText('Voice message')).toHaveAttribute('src', rehomed.url);
+    expect(getAudio(container)).toHaveAttribute('src', rehomed.url);
     expect(screen.queryByText('messageAttachments.voiceUnavailableHint')).toBeNull();
   });
 
@@ -574,9 +644,8 @@ describe('voice messages', () => {
       const { container } = render(
         <MessageAttachments attachments={[{ ...voiceMsg, mimeType, url: undefined, load }]} />
       );
-      const player = await screen.findByLabelText('Voice message');
-      expect(player.tagName).toBe('AUDIO');
-      expect(player).toHaveAttribute('src', url);
+      await screen.findByRole('button', { name: 'messageAttachments.playVoice' });
+      expect(getAudio(container)).toHaveAttribute('src', url);
       expect(objectURL.mock.calls[0][0]).toBe(blob);
       expect(container.querySelector('video')).toBeNull();
     } finally {
