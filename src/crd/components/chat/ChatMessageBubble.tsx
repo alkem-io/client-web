@@ -361,6 +361,18 @@ export function ChatMessageBubble({
         <div
           className={cn('flex min-w-0 max-w-[calc(100%-4rem)] flex-col gap-0.5', isOwn ? 'items-end' : 'items-start')}
         >
+          {/* Media comes first, with its caption below it; a quote stays above both.
+              As wide as an attachment gets: a long quote, an image's natural width or a long file
+              name would otherwise widen the content and push the actions away from it. */}
+          {(!hasText || hasAttachments) && quote && (
+            <div className={cn('flex w-full max-w-80', isOwn && 'justify-end')}>{quote}</div>
+          )}
+          {hasAttachments && (
+            <div className={cn('mt-0.5 flex w-full max-w-80', isOwn && 'justify-end')}>
+              {/* Without text the attachments are the message's visible box. */}
+              {hasText ? attachments : wrap(attachments)}
+            </div>
+          )}
           {/* The bubble exists to hold TEXT. An attachment-only message renders
               just its attachments, and a message with neither text nor
               attachments renders no bubble at all — the previous condition
@@ -379,7 +391,7 @@ export function ChatMessageBubble({
                   message.isPending && 'opacity-60'
                 )}
               >
-                {quote}
+                {!hasAttachments && quote}
                 {/* Markdown joins a single line break into a space; a chat line break
                   (Shift+Enter) should stay one, so paragraphs keep their newlines.
                   Chat floats over the page the user is on, so every web link opens
@@ -415,15 +427,6 @@ export function ChatMessageBubble({
                 {t('delete.deleted')}
               </p>
             )}
-          {/* As wide as an attachment gets: a long quote, an image's natural width or a long file
-              name would otherwise widen the content and push the actions away from it. */}
-          {!hasText && quote && <div className={cn('flex w-full max-w-80', isOwn && 'justify-end')}>{quote}</div>}
-          {hasAttachments && (
-            <div className={cn('mt-0.5 flex w-full max-w-80', isOwn && 'justify-end')}>
-              {/* Without text the attachments are the message's visible box. */}
-              {hasText ? attachments : wrap(attachments)}
-            </div>
-          )}
         </div>
         {replyAction}
         {ownMenu}

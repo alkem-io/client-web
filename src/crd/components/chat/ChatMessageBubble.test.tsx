@@ -210,6 +210,26 @@ describe('ChatMessageBubble', () => {
       );
       expect(bubbleOf(withCaption.container)).toBeInTheDocument();
     });
+
+    test('a caption sits below its media, and the quoted message above both', () => {
+      const { getByRole, getByText } = render(
+        <ChatMessageBubble
+          message={{
+            ...baseMessage,
+            content: 'look at **this**',
+            attachments: [attachment],
+            replyTo: { id: 'm0', excerpt: 'the parent' },
+          }}
+        />
+      );
+      const order = [
+        getByText('the parent'),
+        getByRole('img', { name: 'messageAttachments.imageAlt' }),
+        getByText('this', { selector: 'strong' }),
+      ];
+      expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   describe('the two controls', () => {
