@@ -8,6 +8,7 @@ import { CrdFullscreenButton } from '@/crd/components/common/CrdFullscreenButton
 import { Loading } from '@/crd/components/common/Loading';
 import { ShareButton } from '@/crd/components/common/ShareButton';
 import { JoinWhiteboardDialog } from '@/crd/components/whiteboard/JoinWhiteboardDialog';
+import { WhiteboardAccessEndedNotice } from '@/crd/components/whiteboard/WhiteboardAccessEndedNotice';
 import { WhiteboardErrorState } from '@/crd/components/whiteboard/WhiteboardErrorState';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { exchangeOffer, type OfferExchange } from '@/domain/collaboration/whiteboard/guestAccess/exchangeOffer';
@@ -30,6 +31,12 @@ const REFUSAL_WORDING: Record<string, 'notFound' | 'invalidOffer' | 'sessionEnde
   invalid_offer: 'invalidOffer',
   session_ended: 'sessionEnded',
 };
+
+/**
+ * The collaboration end reasons that mean the visitor's access ended. The server sends the same `forbidden` for sharing
+ * switched off, an expired link, an expired guest session and any other lost grant, so the notice names no cause.
+ */
+const ACCESS_ENDED_REASONS = ['forbidden', 'document-deleted'];
 
 /**
  * /public/whiteboard/:whiteboardId (legacy 71f8 TopLevelRoutes.tsx:63-67): the bare alias exchanges the whiteboard's
@@ -187,6 +194,10 @@ export default function CrdPublicWhiteboardPage() {
           dialogTitle: whiteboard.profile.displayName,
           fullscreen: fullscreen || isSmallScreen,
           readOnlyDisplayName: true,
+          notice: state =>
+            state.kind === 'ended' && ACCESS_ENDED_REASONS.includes(state.reason) ? (
+              <WhiteboardAccessEndedNotice />
+            ) : null,
           headerActions: () => (
             <>
               {/* The admitted link itself: an issued link keeps its token, since its offer may have no courtesy alias. */}

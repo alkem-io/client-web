@@ -33,6 +33,10 @@
     },
     "retry": "Erneut versuchen"
   },
+  "accessEnded": {
+    "title": "Ihr Zugriff auf dieses Whiteboard ist beendet.",
+    "message": "Was Sie sehen, ist möglicherweise nicht mehr aktuell. Wenn Sie es noch benötigen, wenden Sie sich an die Person, die es mit Ihnen geteilt hat."
+  },
   "editor": {
     "editDisplayName": "Titel bearbeiten",
     "saveDisplayName": "Titel speichern",

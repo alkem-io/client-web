@@ -33,6 +33,10 @@
     },
     "retry": "Reintentar"
   },
+  "accessEnded": {
+    "title": "Tu acceso a esta pizarra ha finalizado.",
+    "message": "Es posible que lo que ves no esté actualizado. Si todavía la necesitas, consulta a quien la compartió contigo."
+  },
   "editor": {
     "editDisplayName": "Editar título",
     "saveDisplayName": "Guardar título",

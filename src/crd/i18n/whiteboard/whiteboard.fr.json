@@ -33,6 +33,10 @@
     },
     "retry": "Réessayer"
   },
+  "accessEnded": {
+    "title": "Votre accès à ce tableau blanc a pris fin.",
+    "message": "Ce que vous voyez n'est peut-être plus à jour. Si vous en avez encore besoin, adressez-vous à la personne qui l'a partagé avec vous."
+  },
   "editor": {
     "editDisplayName": "Modifier le titre",
     "saveDisplayName": "Enregistrer le titre",
