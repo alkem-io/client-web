@@ -321,12 +321,29 @@ export function ChatMessageBubble({
           still reach assistive technology (FR-008). No new i18n key — author.name is
           business data, not UI copy (FR-016). */}
       {avatarGutter && !showAuthor && !isOwn && author && <span className="sr-only">{author.name}</span>}
+      {/* Media comes first, with its caption below it; a quote stays above both. */}
+      {(!hasText || hasAttachments) && quote}
+      {hasAttachments &&
+        (hasText ? (
+          <MessageAttachments
+            attachments={message.attachments ?? []}
+            align={isOwn ? 'end' : 'start'}
+            className="mt-0.5"
+          />
+        ) : (
+          // Without text the attachments are the message's visible box.
+          wrap(
+            <div className="mt-0.5 max-w-full rounded-lg">
+              <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
+            </div>
+          )
+        ))}
       {(hasText || !hasAttachments) && (
         // Full width, so the bubble's 85% cap is taken of the thread rather than
         // of a row that shrinks to fit the text and wraps short messages early.
         <div className={cn('flex w-full items-center gap-1', isOwn && 'flex-row-reverse')}>
           {/* The bubble exists to hold TEXT. An attachment-only message renders
-              just its attachments below, and a message with neither text nor
+              just its attachments above, and a message with neither text nor
               attachments renders no bubble at all — the previous condition
               (`hasText || !hasAttachments`) painted an empty bubble around an
               empty MarkdownContent in that case. */}
@@ -343,7 +360,7 @@ export function ChatMessageBubble({
                   message.isPending && 'opacity-60'
                 )}
               >
-                {quote}
+                {!hasAttachments && quote}
                 {/* Markdown joins a single line break into a space; a chat line break
                   (Shift+Enter) should stay one, so paragraphs keep their newlines.
                   Chat floats over the page the user is on, so every web link opens
@@ -385,22 +402,6 @@ export function ChatMessageBubble({
           {!hasAttachments && addReactionTrigger}
         </div>
       )}
-      {!hasText && quote}
-      {hasAttachments &&
-        (hasText ? (
-          <MessageAttachments
-            attachments={message.attachments ?? []}
-            align={isOwn ? 'end' : 'start'}
-            className="mt-0.5"
-          />
-        ) : (
-          // Without text the attachments are the message's visible box.
-          wrap(
-            <div className="mt-0.5 max-w-full rounded-lg">
-              <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
-            </div>
-          )
-        ))}
       {!message.deleted && message.reactions.length > 0 && (
         <CommentReactions
           reactions={message.reactions}

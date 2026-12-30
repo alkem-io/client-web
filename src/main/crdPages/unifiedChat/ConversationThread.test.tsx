@@ -117,12 +117,13 @@ describe('native conversation composer', () => {
     expect(onDraftChange).toHaveBeenCalledExactlyOnceWith('hi there');
   });
 
-  it.each([true, false])('waits for native text acknowledgement before uploading a file (%s)', async confirmed => {
-    let acknowledge!: (accepted: boolean) => void;
-    const pending = new Promise<boolean>(resolve => {
-      acknowledge = resolve;
-    });
-    const send = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(true);
+  const photo = (name = 'photo.png') => new File(['original'], name, { type: 'image/png' });
+  const uploaded = (name = 'photo.png') => ({
+    externalReference: 'mxc://matrix.test/media-1',
+    displayName: name,
+    mimeType: 'image/png',
+  });
+  const renderComposer = (send = vi.fn().mockResolvedValue(true)) => {
     render(
       <ConversationThread
         conversationId="conversation"
@@ -133,68 +134,99 @@ describe('native conversation composer', () => {
         sendEvent={send}
       />
     );
-    const selected = new File(['original'], 'résumé.png', { type: 'image/png' });
-    act(() => harness.view?.onAttachFiles([selected]));
+    return send;
+  };
+  const submit = async (text: string) => {
+    let sent: boolean | undefined;
+    await act(async () => {
+      sent = await renderedView().onSendMessage(text);
+    });
+    return sent;
+  };
+
+  it('text and an image are one send, and the draft leaves the composer only once the image is uploaded', async () => {
+    let finishUpload!: (value: { content_uri: string }) => void;
+    upload.mockReturnValueOnce(new Promise(resolve => (finishUpload = resolve)));
+    const send = renderComposer();
+    const selected = photo('résumé.png');
+    act(() => renderedView().onAttachFiles([selected]));
     let sending!: Promise<boolean>;
     act(() => {
-      sending = renderedView().onSendMessage('draft text');
+      sending = renderedView().onSendMessage('caption');
     });
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
-    expect(send).toHaveBeenCalledExactlyOnceWith('draft text', undefined, undefined);
-    expect(upload).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledExactlyOnceWith(
+      'POST',
+      '/upload',
+      { filename: 'résumé.png' },
+      selected,
+      expect.objectContaining({ prefix: '/_matrix/media/v3' })
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(drafts.clear).not.toHaveBeenCalled();
+
     await act(async () => {
-      acknowledge(confirmed);
-      await sending;
+      finishUpload({ content_uri: 'mxc://matrix.test/media-1' });
+      expect(await sending).toBe(true);
     });
-    if (confirmed) {
-      expect(drafts.set).not.toHaveBeenCalled();
-      expect(upload).toHaveBeenCalledExactlyOnceWith(
-        'POST',
-        '/upload',
-        { filename: 'résumé.png' },
-        selected,
-        expect.objectContaining({ prefix: '/_matrix/media/v3' })
-      );
-      expect(send).toHaveBeenLastCalledWith('', {
-        externalReference: 'mxc://matrix.test/media-1',
-        displayName: 'résumé.png',
-        mimeType: 'image/png',
-      });
-    } else {
-      expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'draft text');
-      expect(upload).not.toHaveBeenCalled();
-      expect(send).toHaveBeenCalledTimes(1);
-    }
+    expect(send).toHaveBeenCalledExactlyOnceWith('caption', uploaded('résumé.png'), undefined);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+    expect(drafts.set).not.toHaveBeenCalled();
+    expect(renderedView().attachments).toEqual([]);
   });
 
-  it('a rejected reference send preserves the uploaded reference without restoring confirmed text', async () => {
-    const send = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true);
-    render(
-      <ConversationThread
-        conversationId="conversation"
-        roomId="room"
-        attachmentsAllowed={true}
-        messages={[]}
-        messagesLoading={false}
-        sendEvent={send}
-      />
+  it('with several files the text goes with the first, and the others follow without text', async () => {
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo('a.png'), photo('b.png'), photo('c.png')]));
+    expect(await submit('caption')).toBe(true);
+    expect(send.mock.calls).toEqual([
+      ['caption', uploaded('a.png'), undefined],
+      ['', uploaded('b.png')],
+      ['', uploaded('c.png')],
+    ]);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+  });
+
+  it('an image without text is sent alone and leaves the draft as it is', async () => {
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('')).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith('', uploaded());
+    expect(drafts.clear).not.toHaveBeenCalled();
+  });
+
+  it('a failed upload posts nothing and keeps both the text and the file', async () => {
+    upload.mockRejectedValueOnce(new Error('HTTP 500'));
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('caption')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(drafts.clear).not.toHaveBeenCalled();
+    expect(renderedView().attachments).toHaveLength(1);
+  });
+
+  it('a captioned send that is not confirmed puts the text back, and the retry does not upload again', async () => {
+    const send = renderComposer(vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true));
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('caption')).toBe(false);
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'caption');
+    expect(renderedView().attachments).toHaveLength(1);
+
+    expect(await submit('caption')).toBe(true);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenLastCalledWith('caption', uploaded(), undefined);
+  });
+
+  it('a later file that is not confirmed does not bring back the text already sent', async () => {
+    const send = renderComposer(
+      vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true)
     );
-    act(() => harness.view?.onAttachFiles([new File(['original'], 'photo.png', { type: 'image/png' })]));
-    await act(async () => {
-      expect(await renderedView().onSendMessage('confirmed text')).toBe(false);
-    });
+    act(() => renderedView().onAttachFiles([photo('a.png'), photo('b.png')]));
+    expect(await submit('caption')).toBe(false);
     expect(drafts.set).not.toHaveBeenCalled();
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
-    await act(async () => {
-      expect(await renderedView().onSendMessage('')).toBe(true);
-    });
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenLastCalledWith('', {
-      externalReference: 'mxc://matrix.test/media-1',
-      displayName: 'photo.png',
-      mimeType: 'image/png',
-    });
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+    expect(renderedView().attachments).toHaveLength(1);
+
+    expect(await submit('')).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('', uploaded('b.png'));
   });
 });
 
@@ -322,7 +354,8 @@ describe('replies', () => {
     await act(async () => {
       await renderedView().onSendMessage('caption');
     });
-    for (const call of send.mock.calls) expect(call[2]).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0][2]).toBeUndefined();
   });
 });
 

@@ -175,17 +175,20 @@ export const useConversationView = (
         filename: attachmentUpload.displayName,
         ...(attachmentUpload.voice && voiceKeys(attachmentUpload.voice)),
       };
-      const textContent = {
-        msgtype: TEXT,
-        ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
+      // The text of the message, or the caption of its media: the rich form only when it mentions someone.
+      const caption = {
+        body: text,
+        ...(mention && {
+          format: 'org.matrix.custom.html' as const,
+          formatted_body: mention.formattedBody,
+          'm.mentions': { user_ids: [...mention.userIds] },
+        }),
       };
-      const mentions = mention && { 'm.mentions': { user_ids: [...mention.userIds] } };
       const content = replacesEventId
-        ? editContentOf(replacesEventId, { ...textContent, body: text, ...mentions }, alreadyMentioned)
+        ? editContentOf(replacesEventId, { msgtype: TEXT, ...caption }, alreadyMentioned)
         : {
-            ...(media ?? textContent),
-            body: text,
-            ...mentions,
+            ...(media ?? { msgtype: TEXT }),
+            ...caption,
             ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
           };
       await sendDirect(
