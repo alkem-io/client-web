@@ -49,6 +49,7 @@ import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresen
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { useChatSound } from '@/main/userMessaging/useChatSound';
+import { useUnreadConversationsCount } from '@/main/userMessaging/useUnreadConversationsCount';
 import { ConversationThread } from './ConversationThread';
 import {
   injectGuidanceIntro,
@@ -124,6 +125,7 @@ export const UnifiedChatPanelConnector = ({
     setSelectedRoomId(roomId);
   });
 
+  const otherUnreadCount = useUnreadConversationsCount(selectedConversationId);
   const { conversations: listed, isLoading } = useUnifiedConversations();
   // A 1:1 is callable only with another user; the members' kinds come from the actor directory, looked up only for
   // those who see the call controls.
@@ -543,7 +545,8 @@ export const UnifiedChatPanelConnector = ({
         onClose={() => setIsOpen(false)}
         closeLabel={t('launcher.close')}
         onBack={view === 'thread' ? handleBack : undefined}
-        backLabel={t('thread.back')}
+        backLabel={otherUnreadCount > 0 ? t('thread.backUnread', { count: otherUnreadCount }) : t('thread.back')}
+        backUnreadCount={otherUnreadCount}
         // The gear, for a header without a conversation's own menu: the list, the assistant, a thread still being resolved.
         settingsMenu={toggles => <ChatSettingsMenu {...toggles} {...chatSettings} label={t('panel.settings')} />}
         optionsMenu={optionsMenu}

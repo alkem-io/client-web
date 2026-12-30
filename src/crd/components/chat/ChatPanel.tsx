@@ -9,6 +9,7 @@ import {
   chatHeaderLargeIconClass,
 } from '@/crd/components/chat/CallControls';
 import type { ChatSettingsMenuToggles } from '@/crd/components/chat/ChatSettingsMenu';
+import { ChatUnreadBadge } from '@/crd/components/chat/ChatUnreadBadge';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
 import { useVisibleViewportArea } from '@/crd/hooks/useVisibleViewportArea';
 import { claimEscape } from '@/crd/lib/claimEscape';
@@ -24,6 +25,9 @@ type ChatPanelProps = {
   /** Required: these buttons are icon-only, so an empty aria-label would leave them
    * with no accessible name (WCAG 2.1 AA 4.1.2). Mandatory labels make that unrepresentable. */
   backLabel: string;
+  /** Other chats with unread messages, shown as a badge on the back affordance. The badge is visual only:
+   * while there are any, `backLabel` must say so. */
+  backUnreadCount?: number;
   /** Renders the settings control (e.g. a gear menu), shown in the header just before close. In a thread at the
    * collapsed width it is given the expand toggle, which then has no header icon of its own. */
   settingsMenu?: (toggles: ChatSettingsMenuToggles) => ReactNode;
@@ -84,6 +88,7 @@ export function ChatPanel({
   closeLabel,
   onBack,
   backLabel,
+  backUnreadCount = 0,
   settingsMenu,
   optionsMenu,
   onToggleSound,
@@ -206,8 +211,14 @@ export function ChatPanel({
           >
             <header className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-2">
               {onBack && (
-                <button type="button" onClick={onBack} aria-label={backLabel} className={chatHeaderIconButtonClass}>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label={backLabel}
+                  className={cn('relative', chatHeaderIconButtonClass)}
+                >
                   <ChevronLeft aria-hidden="true" className={chatHeaderLargeIconClass} />
+                  {backUnreadCount > 0 && <ChatUnreadBadge count={backUnreadCount} className="-right-1.5 -top-1" />}
                 </button>
               )}
               {onTitleClick ? (

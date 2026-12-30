@@ -107,6 +107,8 @@
   },
   "thread": {
     "back": "Back to conversations",
+    "backUnread_one": "Back to conversations, {{count}} other chat with unread messages",
+    "backUnread_other": "Back to conversations, {{count}} other chats with unread messages",
     "loading": "Loading messages",
     "loadingOlder": "Loading older messages",
     "jumpToLatest": "Jump to latest messages",
