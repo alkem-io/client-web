@@ -2,8 +2,9 @@ import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'luci
 import {
   type PointerEvent,
   type ReactElement,
+  type Ref,
   useEffect,
-  useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,7 +17,6 @@ import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { useComposerEscape } from '@/crd/hooks/useComposerEscape';
-import { pastedFiles } from '@/crd/lib/pastedFiles';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -25,7 +25,15 @@ import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
 import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
+/** What a host can ask of the thread. */
+export type ChatThreadHandle = {
+  /** Whether the focus is anywhere in the chat, its header included. */
+  hasFocus: () => boolean;
+  focusComposer: () => void;
+};
+
 type ChatThreadViewProps = {
+  ref?: Ref<ChatThreadHandle>;
   conversation?: ChatThreadHeader;
   messages: ChatMessage[];
   /** Messages may be on their way (session starting, sync catching up, history loading): shows the loading bar. */
@@ -134,6 +142,7 @@ const measureAnchor = (scroller: HTMLElement) => {
  * message on a tap (touch has no hover), and is always there for screen readers.
  */
 export function ChatThreadView({
+  ref,
   conversation,
   messages,
   messagesLoading,
@@ -231,9 +240,6 @@ export function ChatThreadView({
     editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined
   );
 
-  const composerDisabled = isSending || isAwaitingGuidanceResponse;
-  const canAttach = attachmentsEnabled && !editTarget;
-
   // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
   // focus on the page. Not to the composer, which would open the keyboard on a phone. Someone typing elsewhere
   // when a conversation opens by itself keeps their place. A frame later: a panel that opens together with the
@@ -248,23 +254,10 @@ export function ChatThreadView({
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  // While the focus is anywhere in the chat, a pasted file goes to the draft. The composer stops the pastes it
-  // takes itself. The focus decides, not the event's target: that is where the text selection is, which can be
-  // on the page behind.
-  const attachPasteOutsideComposer = useEffectEvent((event: ClipboardEvent) => {
-    if (!onSendMessage || !canAttach || composerDisabled || !onAttachFiles || event.defaultPrevented) return;
-    if (!chatOf(threadRef.current)?.contains(document.activeElement)) return;
-    const files = pastedFiles(event.clipboardData);
-    if (files.length === 0) return;
-    event.preventDefault();
-    onAttachFiles(files);
-    focusComposer();
-  });
-  useEffect(() => {
-    const handlePaste = (event: ClipboardEvent) => attachPasteOutsideComposer(event);
-    document.addEventListener('paste', handlePaste);
-    return () => document.removeEventListener('paste', handlePaste);
-  }, []);
+  useImperativeHandle(ref, () => ({
+    hasFocus: () => chatOf(threadRef.current)?.contains(document.activeElement) ?? false,
+    focusComposer,
+  }));
 
   const startReply = (id: string) => {
     onReply?.(id);
@@ -542,7 +535,7 @@ export function ChatThreadView({
               if (!editTarget) jumpToLatest();
               onSendMessage(content);
             }}
-            disabled={composerDisabled}
+            disabled={isSending || isAwaitingGuidanceResponse}
             refocusAfterSubmit={true}
             placeholder={t('thread.messagePlaceholder')}
             value={draft}
@@ -550,7 +543,7 @@ export function ChatThreadView({
             mentionSearch={mentionSearch}
             submitLabel={editTarget ? t('edit.save') : undefined}
             mentionUnresolved={mentionUnresolved}
-            attachmentsEnabled={canAttach}
+            attachmentsEnabled={attachmentsEnabled && !editTarget}
             attachments={attachments}
             onAttachFiles={onAttachFiles}
             onRemoveAttachment={onRemoveAttachment}

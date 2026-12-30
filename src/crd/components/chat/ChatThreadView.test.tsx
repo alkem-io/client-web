@@ -9,7 +9,6 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/crd/primitives/avatar');
 
-const { CallChatPanel } = await import('@/crd/components/call/CallChatPanel');
 const { ChatPanel } = await import('./ChatPanel');
 const { ChatThreadView } = await import('./ChatThreadView');
 
@@ -784,35 +783,21 @@ describe('ChatThreadView — seen', () => {
   });
 });
 
-describe('ChatThreadView — pasting an image outside the composer', () => {
-  const image = new File(['png'], 'image.png', { type: 'image/png' });
-  const paste = (target: Element, types = ['Files'], files = [image]) =>
-    fireEvent.paste(target, { clipboardData: { files, types, getData: () => '' } });
-
-  const thread = (props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => (
+describe('ChatThreadView — focus on opening', () => {
+  const thread = () => (
     <ChatThreadView
       conversation={direct}
       messages={[msg(at(14, 9, 0), { id: 'hello', content: 'hello' })]}
       messagesLoading={false}
       onSendMessage={vi.fn()}
-      attachmentsEnabled={true}
-      {...props}
     />
   );
-  const composer = () => screen.getByRole('textbox', { name: 'thread.messagePlaceholder', hidden: true });
-  const focused = () => document.activeElement as HTMLElement;
   const nextFrame = () => act(() => new Promise(resolve => requestAnimationFrame(resolve)));
 
-  test('opening a conversation moves the focus into it, so a paste stages the image once', async () => {
-    const onAttachFiles = vi.fn();
-    render(thread({ onAttachFiles }));
+  test('opening a conversation moves the focus into it, but not to the composer', async () => {
+    const { container } = render(thread());
     await nextFrame();
-    expect(document.body).not.toHaveFocus();
-    expect(composer()).not.toHaveFocus();
-
-    expect(paste(focused())).toBe(false);
-    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
-    expect(composer()).toHaveFocus();
+    expect(container.firstElementChild).toHaveFocus();
   });
 
   test('closing a chat that opened straight into a conversation returns the focus to its opener', async () => {
@@ -838,7 +823,9 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
     const opener = screen.getByRole('button', { name: 'Message' });
     act(() => opener.focus());
     rerender(page(true));
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ada' })).toContainElement(focused()));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Ada' })).toContainElement(document.activeElement as HTMLElement)
+    );
     rerender(page(false));
     await waitFor(() => expect(opener).toHaveFocus());
   });
@@ -856,138 +843,5 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
     rerender(page(true));
     await nextFrame();
     expect(comment).toHaveFocus();
-  });
-
-  test('with the focus on a button of the chat the image is staged, wherever the event lands', () => {
-    const onAttachFiles = vi.fn();
-    render(
-      <>
-        <p>page text</p>
-        <div role="dialog" aria-label="Chat" data-chat="">
-          <button type="button">Back</button>
-          {thread({ onAttachFiles })}
-        </div>
-      </>
-    );
-    act(() => screen.getByRole('button', { name: 'Back' }).focus());
-    paste(screen.getByText('hello'));
-    expect(onAttachFiles).toHaveBeenCalledTimes(1);
-
-    act(() => screen.getByRole('button', { name: 'Back' }).focus());
-    paste(screen.getByText('page text'));
-    expect(onAttachFiles).toHaveBeenCalledTimes(2);
-  });
-
-  test.each([
-    ['plain', undefined],
-    ['mentions', vi.fn()],
-  ])('a paste in the %s composer still stages the image once', (_name, mentionSearch) => {
-    const onAttachFiles = vi.fn();
-    render(thread({ onAttachFiles, mentionSearch }));
-    act(() => composer().focus());
-    paste(composer());
-    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
-  });
-
-  test.each([
-    ['plain', undefined],
-    ['mentions', vi.fn()],
-  ])('a paste that lands beside the box in the %s composer moves the focus to the box', (_name, mentionSearch) => {
-    const onAttachFiles = vi.fn();
-    render(thread({ onAttachFiles, mentionSearch }));
-    const attach = screen.getByRole('button', { name: 'comments.attachments.attach' });
-    act(() => attach.focus());
-    paste(attach);
-    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
-    expect(composer()).toHaveFocus();
-  });
-
-  test('with the focus outside the chat the paste is left alone', () => {
-    const onAttachFiles = vi.fn();
-    render(
-      <>
-        <main tabIndex={-1}>
-          <p>page text</p>
-        </main>
-        <textarea aria-label="comment" />
-        <div role="dialog" aria-label="Whiteboard">
-          <button type="button">canvas</button>
-        </div>
-        <div role="dialog" aria-label="Chat" data-chat="">
-          {thread({ onAttachFiles })}
-        </div>
-      </>
-    );
-
-    for (const element of [
-      screen.getByRole('main'),
-      screen.getByRole('textbox', { name: 'comment' }),
-      screen.getByRole('button', { name: 'canvas' }),
-    ]) {
-      act(() => element.focus());
-      expect(paste(element)).toBe(true);
-      expect(paste(document.body)).toBe(true);
-    }
-    act(() => focused().blur());
-    expect(paste(screen.getByText('page text'))).toBe(true);
-    expect(onAttachFiles).not.toHaveBeenCalled();
-  });
-
-  test('in a call only a paste with the focus in the chat is staged, not one on the call beside it', () => {
-    const onAttachFiles = vi.fn();
-    render(
-      <div role="dialog" aria-label="Call">
-        <button type="button">Mute</button>
-        <CallChatPanel open={true} label="Chat" backToCallLabel="Back to call" onBackToCall={vi.fn()}>
-          {thread({ onAttachFiles })}
-        </CallChatPanel>
-      </div>
-    );
-    paste(focused());
-    expect(onAttachFiles).toHaveBeenCalledTimes(1);
-
-    const mute = screen.getByRole('button', { name: 'Mute' });
-    act(() => mute.focus());
-    expect(paste(mute)).toBe(true);
-    expect(onAttachFiles).toHaveBeenCalledTimes(1);
-  });
-
-  test('a paste something else handled is left alone', async () => {
-    const onAttachFiles = vi.fn();
-    const handled = (event: Event) => event.preventDefault();
-    document.body.addEventListener('paste', handled);
-    try {
-      render(thread({ onAttachFiles }));
-      await nextFrame();
-      paste(document.body);
-      expect(onAttachFiles).not.toHaveBeenCalled();
-    } finally {
-      document.body.removeEventListener('paste', handled);
-    }
-  });
-
-  test.each([
-    ['sending', { isSending: true }],
-    ['waiting for the assistant', { isAwaitingGuidanceResponse: true }],
-    ['editing a message', { editTarget: msg(at(14, 9, 0), { isOwn: true }) }],
-    ['attachments are off', { attachmentsEnabled: false }],
-    ['the thread is read-only', { onSendMessage: undefined }],
-  ])('nothing is staged while %s', async (_name, props) => {
-    const onAttachFiles = vi.fn();
-    render(thread({ onAttachFiles, ...props }));
-    await nextFrame();
-    expect(paste(document.body)).toBe(true);
-    expect(onAttachFiles).not.toHaveBeenCalled();
-  });
-
-  test('text pastes keep doing nothing, and a closed thread no longer listens', async () => {
-    const onAttachFiles = vi.fn();
-    const { unmount } = render(thread({ onAttachFiles }));
-    await nextFrame();
-    expect(paste(document.body, ['text/plain'], [])).toBe(true);
-    expect(paste(document.body, ['text/plain', 'text/rtf', 'Files'])).toBe(true);
-    unmount();
-    expect(paste(document.body)).toBe(true);
-    expect(onAttachFiles).not.toHaveBeenCalled();
   });
 });
