@@ -1,6 +1,6 @@
 import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'lucide-react';
 import {
-  type PointerEvent,
+  type MouseEvent,
   type ReactElement,
   type Ref,
   useEffect,
@@ -204,8 +204,7 @@ export function ChatThreadView({
 
   // A tap (any pointer that cannot hover) toggles the message's time open and
   // closed. Taps on the message's own controls — reactions, links, media — pass.
-  const toggleRevealedOnTap = (id: string) => (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse') return;
+  const toggleRevealedOnTap = (id: string, event: MouseEvent<HTMLDivElement>) => {
     // React bubbles events from portalled popovers (the emoji picker) through the
     // message; only a tap on the message itself toggles it.
     if (!event.currentTarget.contains(event.target as Node)) return;
@@ -569,7 +568,7 @@ type ThreadRowProps = MessageRunFlags & {
   onEdit?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onJumpToMessage: (id: string) => void;
-  onTap: (id: string) => (event: PointerEvent<HTMLDivElement>) => void;
+  onTap: (id: string, event: MouseEvent<HTMLDivElement>) => void;
   onCallBack?: () => void;
 };
 
@@ -597,6 +596,8 @@ function ThreadRow({
   onCallBack,
 }: ThreadRowProps) {
   const { t } = useTranslation('crd-chat');
+  // Whether the press that just ended was a tap: not every browser gives a click its pointer type.
+  const tappedRef = useRef(false);
   const ms = message.timestampMs;
   const hasTime = ms > 0;
   // A sent message that is still there; only those offer actions.
@@ -702,10 +703,19 @@ function ThreadRow({
             )}
           </div>
         ) : hasTime ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a tap only shows what hover and keyboard focus already reach
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users focus the bubble for the time and the actions directly
           <div
             data-chat-message={true}
             data-message-id={message.id}
-            onPointerUp={onTap(message.id)}
+            onPointerUp={event => {
+              tappedRef.current = event.pointerType !== 'mouse';
+            }}
+            // Not before the click: it would land on the actions the tap has just shown under the finger.
+            onClick={event => {
+              if (tappedRef.current) onTap(message.id, event);
+              tappedRef.current = false;
+            }}
             className={cn('flex flex-col rounded-lg transition-colors duration-700', highlighted && 'bg-primary/10')}
           >
             <span className="sr-only">{exactTime}</span>

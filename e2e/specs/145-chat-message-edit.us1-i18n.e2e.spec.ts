@@ -117,7 +117,9 @@ const setLanguage = async (
   await expect(select).toHaveText(/\S/);
   const before = ((await select.textContent()) ?? '').trim();
   if (!option.test(before)) {
-    onChange?.(new RegExp(`^${escapeRe(before)}$`), (await page.locator('html').getAttribute('lang')) ?? 'en');
+    // The options are named in the interface language, so English reads "Englisch" on the way back.
+    const undoOption = before === 'English' ? /^Englis(h|ch)$/ : new RegExp(`^${escapeRe(before)}$`);
+    onChange?.(undoOption, (await page.locator('html').getAttribute('lang')) ?? 'en');
     await select.click();
     await page.getByRole('option', { name: option }).click();
   }
@@ -135,7 +137,7 @@ const openDirect = async (page: Page, name: string, mayCreate: boolean) => {
   await dismissCookies(page);
   // The launcher's name also carries its unread hint ("Chat öffnen 1 Sie haben ungelesene Nachrichten").
   await page.getByRole('button', { name: new RegExp(`^${escapeRe(de.launcher.open)}`) }).click();
-  const row = page.getByRole('button', { name: new RegExp(`^${escapeRe(name)}(?! ${escapeRe('and')} )`) }).first();
+  const row = page.getByRole('button', { name: new RegExp(`^${escapeRe(name)}(?! (and|und) )`) }).first();
   if (await appears(row, mayCreate ? 8_000 : 30_000)) {
     await row.click();
   } else if (mayCreate) {
