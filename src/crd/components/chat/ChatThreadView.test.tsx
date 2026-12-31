@@ -100,6 +100,11 @@ class TestPointerEvent extends MouseEvent {
   }
 }
 
+const tap = (element: HTMLElement) => {
+  fireEvent.pointerUp(element, { pointerType: 'touch' });
+  fireEvent.click(element);
+};
+
 beforeEach(() => {
   vi.stubGlobal('PointerEvent', TestPointerEvent);
   seq = 0;
@@ -203,38 +208,49 @@ describe('ChatThreadView — exact time on demand', () => {
     expect(revealedTime()).toBeNull();
     expect(trigger()).toHaveClass('[@media(hover:none)]:hidden');
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(revealedTime()).toHaveTextContent('Today, 09:12');
     expect(trigger()).not.toHaveClass('[@media(hover:none)]:hidden');
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(revealedTime()).toBeNull();
 
     // A real tap lands on the bubble (the tooltip trigger), not the row around it.
     const bubble = screen.getByText('message 1').closest('[tabindex="0"]') as HTMLElement;
     expect(bubble).not.toBe(row);
-    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
+    tap(bubble);
     expect(revealedTime()).toHaveTextContent('Today, 09:12');
-    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
+    tap(bubble);
     expect(revealedTime()).toBeNull();
+  });
+
+  test('a tap shows the actions only with its click, which would otherwise press the one under the finger', () => {
+    renderThread([msg(at(14, 9, 12))]);
+    const row = rowFor('message 1');
+    const trigger = within(row).getByRole('button', { name: 'thread.addReaction' });
+    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    expect(trigger).toHaveClass('[@media(hover:none)]:hidden');
+    fireEvent.click(row);
+    expect(trigger).not.toHaveClass('[@media(hover:none)]:hidden');
   });
 
   test('a mouse click does not toggle the time (hover covers it)', () => {
     renderThread([msg(at(14, 9, 12))]);
     const row = rowFor('message 1');
     fireEvent.pointerUp(row, { pointerType: 'mouse' });
+    fireEvent.click(row);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 
   test('a tap inside the emoji picker, which is portalled out of the message, keeps the message revealed', () => {
     renderThread([msg(at(14, 9, 12))]);
     const row = rowFor('message 1');
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     fireEvent.click(within(row).getByRole('button', { name: 'thread.addReaction' }));
     const picker = screen.getByRole('dialog');
     expect(row).not.toContainElement(picker);
 
-    fireEvent.pointerUp(picker, { pointerType: 'touch' });
+    tap(picker);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent('Today, 09:12');
   });
 
@@ -248,15 +264,15 @@ describe('ChatThreadView — exact time on demand', () => {
       />
     );
     const row = rowFor('message 1');
-    fireEvent.pointerUp(optionsButtonIn(row) as HTMLElement, { pointerType: 'touch' });
-    fireEvent.pointerUp(within(openOptions(row)).getByRole('menuitem'), { pointerType: 'touch' });
+    tap(optionsButtonIn(row) as HTMLElement);
+    tap(within(openOptions(row)).getByRole('menuitem'));
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 
   test("a tap on the message's own buttons does not toggle the time", () => {
     renderThread([msg(at(14, 9, 12), { reactions: [{ emoji: '👍', count: 1, hasReacted: false }] })]);
     const row = rowFor('message 1');
-    fireEvent.pointerUp(within(row).getByRole('button', { name: /^👍/ }), { pointerType: 'touch' });
+    tap(within(row).getByRole('button', { name: /^👍/ }));
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 });
@@ -645,7 +661,7 @@ describe('ChatThreadView — edits', () => {
     });
     expect(await screen.findByRole('tooltip')).toHaveTextContent(exactTime);
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent(exactTime);
 
     expect(rowFor('plain one')).not.toHaveTextContent('edit.editedAt');
