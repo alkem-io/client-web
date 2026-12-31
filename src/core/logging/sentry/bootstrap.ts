@@ -1,13 +1,12 @@
 import * as Sentry from '@sentry/react';
 import { useEffect } from 'react';
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from 'react-router-dom';
-import { maskMatrixIds, UNRECORDED_MATRIX_REQUEST } from '@/core/analytics/matrixTelemetry';
+import { HOMESERVER_PATH, maskMatrixIds, UNRECORDED_MATRIX_REQUEST } from '@/core/analytics/matrixTelemetry';
 import { appPlatform, isAppMode } from '@/core/appMode/isAppMode';
 import { hasAnalysisConsent } from '@/main/cookies/useAlkemioCookies';
 
 const DEFAULT_ENVIRONMENT = 'development';
 const CONSENTED_TRACES_SAMPLE_RATE = 0.2;
-const HOMESERVER_PATH = /\/_(?:matrix|synapse)\//;
 
 const reactRouterV6BrowserTracingIntegration = Sentry.reactRouterV6BrowserTracingIntegration({
   useEffect,

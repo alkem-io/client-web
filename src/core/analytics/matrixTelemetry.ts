@@ -7,7 +7,9 @@ const ROOM_ID = new RegExp(String.raw`(?:!|%21)(?:[\w-]+(?::|%3A)${SERVER_NAME}|
 const USER_ID = new RegExp(String.raw`(?:@|%40)[\w.=+-]+(?::|%3A)${SERVER_NAME}`, 'gi');
 const EVENT_ID = /(?:\$|%24)[\w-]{43}(?![\w-])/gi;
 
-const HOMESERVER_ADDRESS = /(\/_(?:matrix|synapse)\/)([^\s"'<>()\\]*)/gi;
+/** Marks an address as the homeserver's. */
+export const HOMESERVER_PATH = /\/_(?:matrix|synapse)\//i;
+const HOMESERVER_ADDRESS = new RegExp(String.raw`(${HOMESERVER_PATH.source})([^\s"'<>()\\]*)`, 'gi');
 
 /** Requests that are never recorded: the `/sync` long poll, and media, whose addresses carry file storage ids. */
 export const UNRECORDED_MATRIX_REQUEST =

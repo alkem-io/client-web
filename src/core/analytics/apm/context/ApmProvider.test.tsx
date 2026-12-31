@@ -12,12 +12,13 @@ vi.mock('react-cookie', () => ({
   useCookies: () => [mockCookies, vi.fn(), vi.fn()],
 }));
 
-const agent = { setUserContext: vi.fn(), setCustomContext: vi.fn(), addLabels: vi.fn(), addFilter: vi.fn() };
+const agent = { setUserContext: vi.fn(), setCustomContext: vi.fn(), addLabels: vi.fn() };
 const initApm = vi.fn(() => agent);
 const reload = vi.fn();
 
 vi.mock('@elastic/apm-rum', () => ({
   init: () => initApm(),
+  apm: { addFilter: () => {} },
 }));
 
 vi.mock('@/domain/platform/config/useConfig', () => ({
