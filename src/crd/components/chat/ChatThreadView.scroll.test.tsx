@@ -104,6 +104,18 @@ describe('ChatThreadView scrolling', () => {
     expect(scroller.scrollTop).toBe(BOTTOM);
   });
 
+  test('sending a voice message takes a reader who had scrolled up to the bottom', () => {
+    const onSend = vi.fn();
+    const { scroller, scrollTo } = renderThread([message('a')], {
+      onSendMessage: vi.fn(),
+      voiceRecording: { startedAt: Date.now(), onCancel: vi.fn(), onSend },
+    });
+    scrollTo(300);
+    fireEvent.click(screen.getByRole('button', { name: 'voice.send' }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(scroller.scrollTop).toBe(BOTTOM);
+  });
+
   test('stays at the bottom when media loads and makes the thread taller', () => {
     const { scroller, scrollTo } = renderThread([message('a')]);
     scrollTo(0);

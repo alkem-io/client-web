@@ -1,6 +1,7 @@
 import type { EventType, MatrixClient, MsgType, RelationType, Room } from 'matrix-js-sdk';
 import { useEffect, useRef, useState } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
+import { voiceKeys } from './matrix/matrixEvents';
 import { nativeMatrixId } from './matrix/matrixRooms';
 import { editContentOf } from './matrix/messageEdit';
 import type { UploadedRoomAttachment } from './matrix/nativeRoomMedia';
@@ -172,6 +173,7 @@ export const useConversationView = (
         msgtype: mediaTypes[attachmentUpload.mimeType.split('/')[0]] ?? ('m.file' as MsgType.File),
         url: attachmentUpload.externalReference,
         filename: attachmentUpload.displayName,
+        ...(attachmentUpload.voice && voiceKeys(attachmentUpload.voice)),
       };
       // The text of the message, or the caption of its media: the rich form only when it mentions someone.
       const caption = {

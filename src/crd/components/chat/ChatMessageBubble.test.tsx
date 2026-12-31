@@ -211,6 +211,22 @@ describe('ChatMessageBubble', () => {
       expect(bubbleOf(withCaption.container)).toBeInTheDocument();
     });
 
+    // Element Web's voice message has no filename: its body is the display name.
+    test('hides the Voice message body above a voice attachment', () => {
+      const voice = {
+        id: 'att-voice',
+        url: 'https://alkem.io/storage/document/voice-1',
+        displayName: 'Voice message',
+        mimeType: 'audio/ogg',
+        voice: { durationMs: 7300, waveform: [0, 512, 1024] },
+      };
+      const { container } = render(
+        <ChatMessageBubble message={{ ...baseMessage, content: 'Voice message', attachments: [voice] }} />
+      );
+      expect(container).not.toHaveTextContent('Voice message');
+      expect(container.querySelector('audio')).toBeInTheDocument();
+    });
+
     test('a caption sits below its media, and the quoted message above both', () => {
       const { getByRole, getByText } = render(
         <ChatMessageBubble
@@ -559,6 +575,16 @@ describe('ChatMessageBubble — replies', () => {
     const quote = getByRole('button', { name: /reply\.inReplyTo.*Bob Jones.*the original/ });
     fireEvent.click(quote);
     expect(onJumpToMessage).toHaveBeenCalledWith('p1');
+  });
+
+  test('a quoted voice message is named as one, not by its file name', () => {
+    const { container } = render(
+      <ChatMessageBubble
+        message={{ ...baseMessage, replyTo: { id: 'p1', excerpt: 'Voice message.ogg', isVoice: true } }}
+      />
+    );
+    expect(container).toHaveTextContent('voice.message');
+    expect(container).not.toHaveTextContent('Voice message.ogg');
   });
 
   test('the excerpt is rendered as markdown, never as its source, and its links are not links', () => {

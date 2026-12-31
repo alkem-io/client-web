@@ -1,5 +1,5 @@
-import { act, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { ConversationThread } from './ConversationThread';
 
@@ -18,6 +18,10 @@ type View = {
   onRemoveAttachment: (id: string) => void;
   newTabLinks?: string;
   messages: ChatMessage[];
+  onStartVoiceMessage?: () => void;
+  voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void };
+  attachmentError?: string;
+  isSending?: boolean;
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -636,5 +640,111 @@ describe('edits', () => {
 
     rerender({ canReply: false });
     expect(renderedView().onEdit).toBeUndefined();
+  });
+});
+
+describe('voice messages', () => {
+  const isTypeSupported = vi.fn<(mimeType: string) => boolean>();
+  const getUserMedia = vi.fn();
+  /** The smallest recording there is: an Opus header and one packet. */
+  const RECORDED = new Uint8Array([0x63, 0xa2, 0x81, 1, 0xa3, 0x85, 0x81, 0, 0, 0x80, 0xf8]);
+  class StubRecorder {
+    static isTypeSupported = isTypeSupported;
+    state = 'inactive';
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+    constructor(readonly stream: MediaStream) {}
+    start() {
+      this.state = 'recording';
+    }
+    stop() {
+      this.state = 'inactive';
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob([RECORDED]) });
+        this.onstop?.();
+      });
+    }
+  }
+  const renderThread = () => {
+    const send = vi.fn().mockResolvedValue(true);
+    const { unmount } = render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={true}
+        canReply={true}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={send}
+      />
+    );
+    return { send, unmount };
+  };
+  const startRecording = () => act(async () => renderedView().onStartVoiceMessage?.());
+
+  beforeEach(() => {
+    isTypeSupported.mockReset().mockImplementation(mimeType => mimeType === 'audio/webm;codecs=opus');
+    getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    vi.stubGlobal('MediaRecorder', StubRecorder);
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = async () => ({ getChannelData: () => new Float32Array(1000).fill(0.5) });
+      }
+    );
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('records and sends a voice message as a voice attachment', async () => {
+    let uploaded: (value: { content_uri: string }) => void = () => {};
+    upload.mockImplementationOnce(() => new Promise(resolve => (uploaded = resolve)));
+    const { send } = renderThread();
+    expect(renderedView().onEdit).toBeTypeOf('function');
+    await startRecording();
+    expect(renderedView().voiceRecording?.startedAt).toBeTypeOf('number');
+    expect(renderedView().onEdit).toBeUndefined();
+
+    act(() => renderedView().voiceRecording?.onSend());
+    await waitFor(() => expect(renderedView().voiceRecording).toBeUndefined());
+    expect(renderedView().isSending).toBe(true);
+    expect(renderedView().onEdit).toBeUndefined();
+    await act(async () => uploaded({ content_uri: 'mxc://matrix.test/media-1' }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledExactlyOnceWith('', {
+        externalReference: 'mxc://matrix.test/media-1',
+        displayName: 'Voice message.ogg',
+        mimeType: 'audio/ogg',
+        voice: { durationMs: expect.any(Number), waveform: Array(100).fill(1024) },
+      })
+    );
+    expect(upload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(renderedView().onEdit).toBeTypeOf('function'));
+  });
+
+  it('offers the microphone only where the browser can record', () => {
+    const { unmount } = renderThread();
+    expect(renderedView().onStartVoiceMessage).toBeTypeOf('function');
+    unmount();
+    isTypeSupported.mockReturnValue(false);
+    renderThread();
+    expect(renderedView().onStartVoiceMessage).toBeUndefined();
+  });
+
+  it('shows the microphone error on the composer error line', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    renderThread();
+    await startRecording();
+    expect(renderedView().attachmentError).toBe('comments.attachments.micUnavailable');
+
+    // Trying again starts clean: the line does not outlive a recording that then works.
+    getUserMedia.mockReturnValueOnce(new Promise(() => {}));
+    await startRecording();
+    expect(renderedView().attachmentError).toBeUndefined();
+
+    act(() => renderedView().onAttachFiles([new File(['text'], 'notes.txt', { type: 'text/plain' })]));
+    expect(renderedView().attachmentError).toBe('comments.attachments.errorUnsupportedType');
   });
 });

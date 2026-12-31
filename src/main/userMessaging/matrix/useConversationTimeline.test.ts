@@ -116,7 +116,9 @@ describe('useConversationTimeline', () => {
     harness.client = { ...client, http: { authedRequest } };
     const { result } = renderHook(() => useConversationTimeline(roomId));
 
-    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toEqual({ excerpt: 'edited' }));
+    await waitFor(() =>
+      expect(result.current.replyPreviews?.get('$old')).toEqual({ excerpt: 'edited', isVoice: false })
+    );
     expect(authedRequest).toHaveBeenCalledExactlyOnceWith(
       'GET',
       `/rooms/${encodeURIComponent(matrixRoomId)}/context/%24old`,

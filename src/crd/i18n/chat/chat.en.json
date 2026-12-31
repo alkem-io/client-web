@@ -234,5 +234,11 @@
     "showOnlineOn": "On: people you chat with can see when you're online, and your status.",
     "showOnlineOff": "Off: people can't see that you're online or your status, and you can't see theirs.",
     "showOnlineSaveError": "We couldn't save your online setting. Please try again."
+  },
+  "voice": {
+    "message": "Voice message",
+    "recording": "Recording voice message",
+    "cancel": "Cancel",
+    "send": "Send voice message"
   }
 }

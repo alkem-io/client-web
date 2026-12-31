@@ -72,6 +72,19 @@ describe('ChatConversationList draft preview', () => {
     expect(screen.queryByText('list.attachmentPreview')).not.toBeInTheDocument();
   });
 
+  test('a voice message previews as one, not by its file name', () => {
+    renderList([
+      conversation({
+        lastMessagePreview: 'Voice message.ogg',
+        lastMessageAttachmentCount: 1,
+        lastMessageIsVoice: true,
+      }),
+    ]);
+
+    expect(screen.getByText('voice.message')).toBeInTheDocument();
+    expect(screen.queryByText('Voice message.ogg')).not.toBeInTheDocument();
+  });
+
   test('a call as the last entry previews what became of it', () => {
     renderList([conversation({ lastMessagePreview: '', lastMessageCall: 'missed' })]);
 

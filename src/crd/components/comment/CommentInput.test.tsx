@@ -377,6 +377,24 @@ describe('CommentInput attachments', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Too big');
   });
 
+  test('shows the microphone beside the attach control only when onStartVoiceMessage is given', () => {
+    const queryMicrophone = () => screen.queryByRole('button', { name: 'comments.attachments.recordVoice' });
+    const onStartVoiceMessage = vi.fn();
+    const props = { onSubmit: vi.fn(), attachmentsEnabled: true };
+    const { rerender } = render(<CommentInput {...props} />);
+    expect(queryMicrophone()).not.toBeInTheDocument();
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} />);
+    fireEvent.click(screen.getByRole('button', { name: 'comments.attachments.recordVoice' }));
+    expect(onStartVoiceMessage).toHaveBeenCalledTimes(1);
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} disabled={true} />);
+    expect(queryMicrophone()).toBeDisabled();
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} attachmentsEnabled={false} />);
+    expect(queryMicrophone()).not.toBeInTheDocument();
+  });
+
   describe('a failed attachment remains available for explicit retry', () => {
     test('Send submits with the failed file still selected', () => {
       const onSubmit = vi.fn();

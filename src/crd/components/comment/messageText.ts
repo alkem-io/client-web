@@ -1,5 +1,7 @@
 import type { MessageAttachment } from './types';
 
+type NamedAttachment = Pick<MessageAttachment, 'displayName' | 'voice'>;
+
 /**
  * Whether a message body should be rendered as a text line beside its attachments.
  *
@@ -14,10 +16,14 @@ import type { MessageAttachment } from './types';
  * callout/forum comments) — the same Matrix event reaches both, so a second copy of
  * this rule would drift.
  */
-export const hasRenderableText = (content: string, attachments?: MessageAttachment[]): boolean => {
+export const hasRenderableText = (content: string, attachments?: NamedAttachment[]): boolean => {
   const trimmed = content.trim();
   if (trimmed.length === 0) {
     return false;
   }
   return !(attachments?.length === 1 && trimmed === attachments[0].displayName);
 };
+
+/** Whether a message is a voice message and nothing more, so a one-line preview names it instead of quoting its file name. */
+export const isVoiceOnly = (content: string, attachments?: NamedAttachment[]): boolean =>
+  attachments?.length === 1 && attachments[0].voice !== undefined && !hasRenderableText(content, attachments);

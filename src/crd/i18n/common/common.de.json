@@ -1671,6 +1671,10 @@
   "messageAttachments": {
     "videoLabel": "Angehängtes Video: {{name}}",
     "videoUnavailableHint": "Dieses Video kann hier nicht abgespielt werden. Laden Sie es herunter, um es anzusehen.",
+    "voiceUnavailableHint": "Diese Sprachnachricht kann hier nicht abgespielt werden. Laden Sie sie herunter, um sie anzuhören.",
+    "playVoice": "Sprachnachricht abspielen",
+    "pauseVoice": "Sprachnachricht pausieren",
+    "seekVoice": "Position in der Sprachnachricht",
     "listLabel": "Anhänge",
     "imageAlt": "Angehängtes Bild: {{name}}",
     "download": "{{name}} herunterladen",

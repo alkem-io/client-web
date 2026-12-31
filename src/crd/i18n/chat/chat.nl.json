@@ -234,5 +234,11 @@
     "showOnlineOn": "Aan: mensen met wie je chat zien wanneer je online bent, en je status.",
     "showOnlineOff": "Uit: mensen zien niet dat je online bent en ook je status niet, en jij ziet die van hen niet.",
     "showOnlineSaveError": "We konden je online-instelling niet opslaan. Probeer het opnieuw."
+  },
+  "voice": {
+    "message": "Spraakbericht",
+    "recording": "Spraakbericht wordt opgenomen",
+    "cancel": "Annuleren",
+    "send": "Spraakbericht verzenden"
   }
 }

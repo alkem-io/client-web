@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import type { ComposerAttachment } from '@/crd/components/comment/types';
+import type { ComposerAttachment, MessageAttachment } from '@/crd/components/comment/types';
 import type { StorageConfig } from '@/domain/storage/StorageBucket/useStorageConfig';
 import { MIME_TO_EXT } from '@/main/crdPages/utils/mimeToExt';
 import { type UploadedRoomAttachment, uploadNativeRoomMedia } from '@/main/userMessaging/matrix/nativeRoomMedia';
@@ -15,7 +15,8 @@ import {
 
 type UploadLifetime = { disposed: boolean; busy: boolean; contextKey: string; upload?: AbortController };
 
-type SelectedFile = ComposerAttachment & { file: File; uploadedAttachment?: UploadedRoomAttachment };
+type Voice = NonNullable<MessageAttachment['voice']>;
+type SelectedFile = ComposerAttachment & { file: File; voice?: Voice; uploadedAttachment?: UploadedRoomAttachment };
 export type AttachmentContext = { roomID: string; threadID?: string };
 export type SendEvent = (text: string, attachmentUpload?: UploadedRoomAttachment) => Promise<boolean | undefined>;
 /**
@@ -31,6 +32,15 @@ export type AttachmentOptions = {
   maxAttachments?: number;
   textWithAttachment?: boolean;
 };
+
+const selectedFile = (file: File, voice?: Voice): SelectedFile => ({
+  id: crypto.randomUUID(),
+  name: file.name,
+  mimeType: file.type,
+  status: 'ready',
+  file,
+  voice,
+});
 
 /** Owned by one keyed composer instance. Selection is local; Send uploads each file. */
 export function useConversationAttachments(
@@ -81,13 +91,7 @@ export function useConversationAttachments(
 
   const attachFiles = (files: File[]) => {
     if (!enabled || lifetime.current.busy || lifetime.current.disposed) return;
-    const selected = files.map(file => ({
-      id: crypto.randomUUID(),
-      name: file.name,
-      mimeType: file.type,
-      status: 'ready' as const,
-      file,
-    }));
+    const selected = files.map(file => selectedFile(file));
     setDraft(previous => {
       const { accepted, rejected } = validateAttachments(files, {
         existingCount: previous.items.length,
@@ -107,23 +111,28 @@ export function useConversationAttachments(
     setDraft(previous => ({ items: previous.items.filter(item => item.id !== id) }));
   };
 
-  const send = async (text: string, sendEvent: SendEvent, textSent: () => void): Promise<boolean> => {
+  const send = async (
+    text: string,
+    sendEvent: SendEvent,
+    textSent: () => void,
+    items: SelectedFile[] = draft.items
+  ): Promise<boolean> => {
     const current = lifetime.current;
-    if (current.busy || current.disposed || (draft.items.length > 0 && !enabled)) return false;
+    if (current.busy || current.disposed || (items.length > 0 && !enabled)) return false;
     current.busy = true;
     setIsSending(true);
     setDraft(previous => ({ ...previous, error: undefined }));
     let activeFile: SelectedFile | undefined;
     let uploading = false;
     // The text still to be sent with the next file; empty unless textWithAttachment.
-    let caption = options.textWithAttachment && draft.items.length > 0 && text.trim() ? text : '';
+    let caption = options.textWithAttachment && items.length > 0 && text.trim() ? text : '';
     try {
       if (text.trim() && !caption) {
         if (!(await sendEvent(text))) throw new Error('send unconfirmed');
         textSent();
         if (current.disposed) return false;
       }
-      for (const item of draft.items) {
+      for (const item of items) {
         if (current.disposed) return false;
         activeFile = item;
         let uploadedAttachment = item.uploadedAttachment;
@@ -143,7 +152,12 @@ export function useConversationAttachments(
             current.upload = undefined;
           }
           if (current.disposed) return false;
-          uploadedAttachment = { externalReference: reference, displayName: item.file.name, mimeType: item.file.type };
+          uploadedAttachment = {
+            externalReference: reference,
+            displayName: item.file.name,
+            mimeType: item.file.type,
+            voice: item.voice,
+          };
           uploading = false;
           setDraft(previous => ({
             ...previous,
@@ -162,10 +176,13 @@ export function useConversationAttachments(
       }
       return true;
     } catch {
+      const uploadFailed = activeFile?.voice
+        ? 'comments.attachments.voiceUploadFailed'
+        : 'comments.attachments.uploadFailed';
       if (!current.disposed)
         setDraft(previous => ({
           items: previous.items.map(value => (value.id === activeFile?.id ? { ...value, status: 'error' } : value)),
-          error: t(uploading ? 'comments.attachments.uploadFailed' : 'comments.attachments.sendUnconfirmed'),
+          error: t(uploading ? uploadFailed : 'comments.attachments.sendUnconfirmed'),
         }));
       return false;
     } finally {
@@ -173,6 +190,19 @@ export function useConversationAttachments(
       if (!current.disposed) setIsSending(false);
     }
   };
+
+  /** Sends a recording on its own. It is never staged, so a failed one is dropped. */
+  const sendVoice = async (file: File, voice: Voice, sendEvent: SendEvent): Promise<boolean> => {
+    if (enabled && lifetime.current.busy && !lifetime.current.disposed) {
+      setDraft(previous => ({ ...previous, error: t('comments.attachments.voiceUploadFailed') }));
+      return false;
+    }
+    return send('', sendEvent, () => {}, [selectedFile(file, voice)]);
+  };
+
+  const reportMicUnavailable = () =>
+    setDraft(previous => ({ ...previous, error: t('comments.attachments.micUnavailable') }));
+  const clearError = () => setDraft(previous => ({ ...previous, error: undefined }));
 
   return {
     enabled,
@@ -183,5 +213,8 @@ export function useConversationAttachments(
     attachFiles,
     removeAttachment,
     send,
+    sendVoice,
+    reportMicUnavailable,
+    clearError,
   };
 }

@@ -11,12 +11,13 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
-import { hasRenderableText } from '@/crd/components/comment/messageText';
+import { hasRenderableText, isVoiceOnly } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/components/comment/types';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { useComposerEscape } from '@/crd/hooks/useComposerEscape';
+import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -24,6 +25,7 @@ import { ChatMessageBubble } from './ChatMessageBubble';
 import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
 import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
+import { VoiceRecordingBar } from './VoiceRecordingBar';
 
 /** What a host can ask of the thread. */
 export type ChatThreadHandle = {
@@ -98,6 +100,10 @@ type ChatThreadViewProps = {
   onRemoveAttachment?: (id: string) => void;
   attachmentError?: string;
   acceptMimeTypes?: string;
+  /** Voice messages can be recorded: the composer offers the microphone beside its attach control. */
+  onStartVoiceMessage?: () => void;
+  /** A voice message is being recorded: its bar takes the composer's place. */
+  voiceRecording?: { startedAt: number; isSending?: boolean; onCancel: () => void; onSend: () => void };
 };
 
 /** How close to the bottom still counts as reading the latest message. */
@@ -178,10 +184,13 @@ export function ChatThreadView({
   onRemoveAttachment,
   attachmentError,
   acceptMimeTypes,
+  onStartVoiceMessage,
+  voiceRecording,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
   const threadRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const playingVoiceRef = useRef<HTMLAudioElement>(undefined);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
   // The ref is what the scroll and resize handlers read; the state shows the jump button.
@@ -208,7 +217,7 @@ export function ChatThreadView({
     // React bubbles events from portalled popovers (the emoji picker) through the
     // message; only a tap on the message itself toggles it.
     if (!event.currentTarget.contains(event.target as Node)) return;
-    if ((event.target as HTMLElement).closest('button, a')) return;
+    if ((event.target as HTMLElement).closest('button, a, input, video')) return;
     setRevealedIds(previous => {
       const next = new Set(previous);
       if (!next.delete(id)) next.add(id);
@@ -233,10 +242,12 @@ export function ChatThreadView({
 
   const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
 
-  // Escape drops the edit or the reply before it reaches what the thread is in, which would otherwise step back or close.
+  const isRecording = voiceRecording !== undefined;
+  const onCancelRecording = voiceRecording?.onCancel;
+  // Escape drops the recording, the edit or the reply before it reaches what the thread is in, which would otherwise step back or close.
   useComposerEscape(
     composerRef,
-    editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined
+    onCancelRecording ?? (editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined)
   );
 
   // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
@@ -277,6 +288,29 @@ export function ChatThreadView({
     onCancelEdit?.();
     focusComposer();
   };
+
+  // The composer that replaces the recording bar takes over its focus, unless the user is working elsewhere.
+  useEffect(() => {
+    if (!isRecording) return;
+    return () => {
+      if (document.activeElement === document.body) focusComposer();
+    };
+  }, [isRecording]);
+  // On document, because a click in the chat takes the focus off the bar. It runs before the panel's own
+  // Escape, which would step back or close and lose the recording.
+  useEffect(() => {
+    if (!onCancelRecording) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // The chat has no text field while it records: one that holds the focus is elsewhere on the page.
+      if ((event.target as HTMLElement).closest('input:not([type="range"]), textarea, [contenteditable="true"]'))
+        return;
+      // An overlay opened over the chat since then (search, a drawer) closes first.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (claimEscape(event)) onCancelRecording();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onCancelRecording]);
 
   // Confined to the thread's own scroller, like `jumpToLatest`. False when the message is not shown.
   const scrollToMessage = (id: string) => {
@@ -417,7 +451,16 @@ export function ChatThreadView({
           // No browser scroll anchoring: the thread keeps its place itself. `relative`: rows measure from the scroller.
           className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
         >
-          <div ref={contentRef} className="flex flex-1 flex-col">
+          <div
+            ref={contentRef}
+            // One voice message at a time. Capture, because `play` does not bubble.
+            onPlayCapture={({ target }) => {
+              if (!(target instanceof HTMLAudioElement)) return;
+              if (playingVoiceRef.current !== target) playingVoiceRef.current?.pause();
+              playingVoiceRef.current = target;
+            }}
+            className="flex flex-1 flex-col"
+          >
             {/* Takes no height, so it showing or not never moves the messages. */}
             <div className="h-0">
               <EndSentinel onVisible={hasOlder && !isLoadingOlder && !messagesLoading ? onLoadOlder : undefined} />
@@ -514,7 +557,11 @@ export function ChatThreadView({
                     className="text-caption text-muted-foreground"
                   />
                 ) : (
-                  <span className="truncate text-caption text-muted-foreground">{t('reply.attachment')}</span>
+                  <span className="truncate text-caption text-muted-foreground">
+                    {t(
+                      isVoiceOnly(replyTarget.content, replyTarget.attachments) ? 'voice.message' : 'reply.attachment'
+                    )}
+                  </span>
                 )}
               </div>
               <button
@@ -527,28 +574,42 @@ export function ChatThreadView({
               </button>
             </div>
           )}
-          <CommentInput
-            currentUser={currentUser}
-            // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
-            onSubmit={content => {
-              if (!editTarget) jumpToLatest();
-              onSendMessage(content);
-            }}
-            disabled={isSending || isAwaitingGuidanceResponse}
-            refocusAfterSubmit={true}
-            placeholder={t('thread.messagePlaceholder')}
-            value={draft}
-            onValueChange={onDraftChange}
-            mentionSearch={mentionSearch}
-            submitLabel={editTarget ? t('edit.save') : undefined}
-            mentionUnresolved={mentionUnresolved}
-            attachmentsEnabled={attachmentsEnabled && !editTarget}
-            attachments={attachments}
-            onAttachFiles={onAttachFiles}
-            onRemoveAttachment={onRemoveAttachment}
-            attachmentError={attachmentError}
-            acceptMimeTypes={acceptMimeTypes}
-          />
+          {voiceRecording ? (
+            <VoiceRecordingBar
+              startedAt={voiceRecording.startedAt}
+              isSending={voiceRecording.isSending}
+              onCancel={voiceRecording.onCancel}
+              // Sending takes the reader to their message, as the composer's own send does.
+              onSend={() => {
+                jumpToLatest();
+                voiceRecording.onSend();
+              }}
+            />
+          ) : (
+            <CommentInput
+              currentUser={currentUser}
+              // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
+              onSubmit={content => {
+                if (!editTarget) jumpToLatest();
+                onSendMessage(content);
+              }}
+              disabled={isSending || isAwaitingGuidanceResponse}
+              refocusAfterSubmit={true}
+              placeholder={t('thread.messagePlaceholder')}
+              value={draft}
+              onValueChange={onDraftChange}
+              mentionSearch={mentionSearch}
+              submitLabel={editTarget ? t('edit.save') : undefined}
+              mentionUnresolved={mentionUnresolved}
+              attachmentsEnabled={attachmentsEnabled && !editTarget}
+              attachments={attachments}
+              onAttachFiles={onAttachFiles}
+              onRemoveAttachment={onRemoveAttachment}
+              attachmentError={attachmentError}
+              acceptMimeTypes={acceptMimeTypes}
+              onStartVoiceMessage={onStartVoiceMessage}
+            />
+          )}
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { MAX_WAVEFORM_VALUE, type MessageAttachment } from '@/crd/components/comment/types';
 import { mapMatrixMessageAttachments } from '../models';
 
 /**
@@ -49,6 +50,7 @@ type MediaRef = {
   readonly size?: number;
   readonly width?: number;
   readonly height?: number;
+  readonly voice?: MessageAttachment['voice'];
 };
 
 type ParsedReaction = {
@@ -296,6 +298,38 @@ const MAX_INT = 2_147_483_647;
 const positiveInt = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_INT ? value : undefined;
 
+const VOICE_MARKER = 'org.matrix.msc3245.voice';
+const VOICE_AUDIO = 'org.matrix.msc1767.audio';
+
+/**
+ * Element's voice message (MSC3245 marker on `m.audio`, MSC1767 audio metadata).
+ * Unusable metadata is dropped field by field; the message stays a voice message.
+ */
+const voiceOf = (content: Record<string, unknown>): MessageAttachment['voice'] => {
+  if (content.msgtype !== 'm.audio' || !content[VOICE_MARKER]) {
+    return undefined;
+  }
+  const raw = content[VOICE_AUDIO];
+  const audio =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
+  const waveform = audio?.waveform;
+  return {
+    durationMs: positiveInt(audio?.duration),
+    waveform:
+      Array.isArray(waveform) &&
+      waveform.every(value => Number.isInteger(value) && value >= 0 && value <= MAX_WAVEFORM_VALUE)
+        ? waveform
+        : [],
+  };
+};
+
+/** The inverse of `voiceOf`: what an `m.audio` event carries to be a voice message. */
+const voiceKeys = ({ durationMs, waveform }: NonNullable<MessageAttachment['voice']>): object => ({
+  info: { duration: durationMs },
+  [VOICE_AUDIO]: { duration: durationMs, waveform },
+  [VOICE_MARKER]: {},
+});
+
 const extractMedia = (event: RawEvent, homeserver: string): MediaRef | undefined => {
   const { content } = event;
   if (event.type !== EVENT_STICKER && !MEDIA_MSGTYPES.has(content.msgtype as string)) {
@@ -312,6 +346,7 @@ const extractMedia = (event: RawEvent, homeserver: string): MediaRef | undefined
     size: positiveInt(attachment.size),
     width: positiveInt(attachment.width),
     height: positiveInt(attachment.height),
+    voice: voiceOf(content),
   };
 };
 
@@ -562,4 +597,5 @@ export {
   ringingRingOf,
   ringingUntil,
   serverNameOf,
+  voiceKeys,
 };
