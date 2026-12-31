@@ -36,7 +36,7 @@ const subscribeToPresence = (client: MatrixClient | null) => (listener: () => vo
 
 // Read from the event itself: the SDK keeps User.presenceStatusMsg when a later
 // event clears the message.
-const statusMessageOf = (user: User | null): string => user?.events.presence?.getContent().status_msg?.trim() ?? '';
+const statusMessageOf = (presence: MatrixEvent | undefined): string => presence?.getContent().status_msg?.trim() ?? '';
 
 const presenceOf = (user: User): UserPresence => {
   switch (user.presence) {
@@ -57,7 +57,7 @@ const statusOf = (user: User | null): UserStatus => {
   if (!user?.events.presence) {
     return { presence: 'unknown' };
   }
-  return { presence: presenceOf(user), statusMessage: statusMessageOf(user) || undefined };
+  return { presence: presenceOf(user), statusMessage: statusMessageOf(user.events.presence) || undefined };
 };
 
 /**
@@ -85,11 +85,12 @@ export const useOwnStatusMessage = () => {
   const client = useMatrixClient();
   const readSnapshot = () => {
     const userId = client?.getUserId();
-    return client && userId ? statusMessageOf(client.getUser(userId)) : '';
+    return userId ? client?.getUser(userId)?.events.presence : undefined;
   };
   const synced = useSyncExternalStore(subscribeToPresence(client), readSnapshot, readSnapshot);
-  // What the user just saved, shown until the homeserver has taken it.
-  const [pending, setPending] = useState<string | null>(null);
+  // What the user just saved, shown while it is being sent and then until sync replaces the presence
+  // event it was `savedOver`, so the old text does not come back in between.
+  const [pending, setPending] = useState<{ text: string; sending: boolean; savedOver?: MatrixEvent } | null>(null);
   // Counts saves, so one that a newer save overtook neither sends nor clears.
   const latestSave = useRef(0);
 
@@ -106,16 +107,22 @@ export const useOwnStatusMessage = () => {
     const update = { presence: 'online' as const, status_msg: text.trim().slice(0, 100) };
     latestSave.current += 1;
     const save = latestSave.current;
-    setPending(update.status_msg);
+    let shown: typeof pending = null;
+    setPending({ text: update.status_msg, sending: true });
     try {
       // A newer save, or switching the setting off, now owns the value; sending this one late would undo it.
       await setPresenceRetryingOnce(client, update, () => save === latestSave.current && showOnlineOf(client));
+      // Switched off meanwhile: the message may not have been sent, and is cleared anyway.
+      if (showOnlineOf(client)) {
+        shown = { text: update.status_msg, sending: false, savedOver: readSnapshot() };
+      }
     } finally {
       if (save === latestSave.current) {
-        setPending(null);
+        setPending(shown);
       }
     }
   };
 
-  return { statusMessage: pending ?? synced, setStatusMessage };
+  const showPending = pending !== null && (pending.sending || pending.savedOver === synced);
+  return { statusMessage: showPending ? pending.text : statusMessageOf(synced), setStatusMessage };
 };
