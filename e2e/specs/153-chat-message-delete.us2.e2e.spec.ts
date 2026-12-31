@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { pickFromMessageMenu } from '../fixtures/chatMessage';
 
 /**
  * @foundry-acceptance
@@ -222,11 +223,11 @@ const launcherBadge = (page: Page) =>
     .textContent({ timeout: 1000 })
     .catch(() => null);
 
-/** Delete through the UI: hover, Delete, then Confirm in the dialog. Returns the Matrix writes it caused. */
+/** Delete through the UI: hover, Delete in the message's menu, then Confirm in the dialog. Returns the Matrix writes it caused. */
 const deleteInUi = async (sender: Who, message: Locator) => {
   const page = sender.page;
   await message.hover();
-  await message.getByRole('button', { name: 'Delete', exact: true }).click();
+  await pickFromMessageMenu(message, 'Delete');
   const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: 'Delete this message?' }));
   await expect(dialog.getByText('Delete this message?')).toBeVisible();
   const before = sender.writes.length;
@@ -237,11 +238,11 @@ const deleteInUi = async (sender: Who, message: Locator) => {
   return sender.writes.slice(before);
 };
 
-/** A deleted bubble: the placeholder, and no Reply / Edit / Delete / reaction. */
+/** A deleted bubble: the placeholder, and no Reply, menu or reaction. */
 const expectDeletedBubble = async (bubble: Locator) => {
   await expect(bubble.getByText(DELETED, { exact: true })).toBeVisible({ timeout: 20000 });
   await bubble.hover();
-  for (const name of ['Reply', 'Edit', 'Delete', 'Add reaction']) {
+  for (const name of ['Reply', 'Message options', 'Add reaction']) {
     await expect(bubble.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
 };
