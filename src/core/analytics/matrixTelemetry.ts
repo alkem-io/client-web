@@ -5,7 +5,9 @@
 const SERVER_NAME = String.raw`(?:localhost|[\w-]+(?:\.[\w-]+)+)(?:(?::|%3A)\d+)?`;
 const ROOM_ID = new RegExp(String.raw`(?:!|%21)(?:[\w-]+(?::|%3A)${SERVER_NAME}|[\w-]{43}(?![\w-]))`, 'gi');
 const USER_ID = new RegExp(String.raw`(?:@|%40)[\w.=+-]+(?::|%3A)${SERVER_NAME}`, 'gi');
-const EVENT_ID = /(?:\$|%24)[\w-]{43}(?![\w-])/gi;
+// Synapse names an event by a 43-character hash. Our own homeserver uses the message's UUID, and `st`
+// with a 24-character hash for room state it generates.
+const EVENT_ID = /(?:\$|%24)(?:[\w-]{43}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|st[\w-]{24})(?![\w-])/gi;
 
 /** Marks an address as the homeserver's. */
 export const HOMESERVER_PATH = /\/_(?:matrix|synapse)\//i;

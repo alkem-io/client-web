@@ -5,6 +5,8 @@ const SERVER = 'matrix.example.org';
 const ROOM = `!madeUpRoomAbcdefgh:${SERVER}`;
 const USER = `@11111111-2222-4333-8444-555555555555:${SERVER}`;
 const EVENT = `$${'madeUpEvent-_'.repeat(4).slice(0, 43)}`;
+const NATIVE_EVENT = '$11111111-2222-4333-8444-555555555555';
+const NATIVE_STATE_EVENT = `$st${'madeUpState-_'.repeat(2).slice(0, 24)}`;
 const ALIAS = `#made-up-alias:${SERVER}`;
 const ROOM_WITHOUT_SERVER = `!${'madeUpRoom-_'.repeat(4).slice(0, 43)}`;
 
@@ -85,6 +87,10 @@ describe('maskMatrixIds on text and structures', () => {
       `MatrixError: [403] User :userId not in room :roomId (${V3}/rooms/:roomId/messages)`,
     ],
     [`Could not find event ${EVENT}`, 'Could not find event :eventId'],
+    // Our own homeserver names a message by its UUID, and room state it generates by `$st` and a short hash.
+    [`Event ${NATIVE_EVENT} not found`, 'Event :eventId not found'],
+    [`eventId=${enc(NATIVE_EVENT)}&lang=en`, 'eventId=:eventId&lang=en'],
+    [`Received state entry ${NATIVE_STATE_EVENT}.`, 'Received state entry :eventId.'],
     ['User @someone:localhost:3000 left', 'User :userId left'],
     [
       `${HOST}/element-call/index.html#?roomId=${everySign(ROOM)}&userId=${enc(USER)}&lang=en`,
@@ -99,6 +105,7 @@ describe('maskMatrixIds on text and structures', () => {
     `${HOST}/home?chat=11111111-2222-4333-8444-555555555555`,
     `${HOST}/user/someone/settings`,
     'someone@example.org wrote: costs $20!',
+    'costs $11111111 or $start-of-a-template-name',
     'button.hover:!mt-0.@container/card.flex',
     `${HOST}/assets/index-abc123.js:10:20`,
   ])('leaves "%s" as it is', text => {
