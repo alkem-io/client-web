@@ -522,17 +522,6 @@ describe('voice messages', () => {
       expect(screen.getByText('0:07')).toBeInTheDocument();
     });
 
-    test('starting one voice message pauses the other, and no other sound on the page', () => {
-      const call = document.body.appendChild(document.createElement('audio'));
-      render(<MessageAttachments attachments={[voiceMsg, { ...voiceMsg, id: 'att-voice-2' }]} />);
-      fireEvent.click(playButtons()[0]);
-      fireEvent.click(playButtons()[0]);
-      expect(pauseButtons()).toHaveLength(1);
-      expect(playButtons()).toHaveLength(1);
-      expect(vi.mocked(HTMLMediaElement.prototype.pause).mock.contexts).not.toContain(call);
-      call.remove();
-    });
-
     test('the waveform seeks and fills up to the position', () => {
       const { container } = render(<MessageAttachments attachments={[voiceMsg]} />);
       fireEvent.change(screen.getByRole('slider', { name: 'messageAttachments.seekVoice' }), {

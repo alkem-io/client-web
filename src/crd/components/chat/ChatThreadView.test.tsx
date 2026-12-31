@@ -381,6 +381,45 @@ describe('ChatThreadView — exact time on demand', () => {
   });
 });
 
+describe('ChatThreadView — voice messages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('starting one voice message pauses the other, and no other sound on the page', () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.play(this);
+      return Promise.resolve();
+    });
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.pause(this);
+    });
+    const call = document.body.appendChild(document.createElement('audio'));
+    const voiceMessage = (id: string) =>
+      msg(at(14, 9, 12), {
+        attachments: [
+          {
+            id,
+            url: `https://alkem.io/storage/document/${id}`,
+            displayName: 'Voice message.ogg',
+            mimeType: 'audio/ogg',
+            voice: { durationMs: 7300, waveform: [] },
+          },
+        ],
+      });
+    renderThread([voiceMessage('voice-1'), voiceMessage('voice-2')]);
+    const playButtons = () => screen.queryAllByRole('button', { name: 'messageAttachments.playVoice' });
+
+    fireEvent.click(playButtons()[0]);
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(playButtons()[0]);
+    expect(screen.getAllByRole('button', { name: 'messageAttachments.pauseVoice' })).toHaveLength(1);
+    expect(playButtons()).toHaveLength(1);
+    expect(pause.mock.contexts).not.toContain(call);
+    call.remove();
+  });
+});
+
 describe('ChatThreadView — grouping', () => {
   test('in a group chat the name shows once per group, again after a gap over 5 minutes', () => {
     renderThread(

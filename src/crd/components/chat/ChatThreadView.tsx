@@ -190,6 +190,7 @@ export function ChatThreadView({
   const { t } = useTranslation('crd-chat');
   const threadRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const playingVoiceRef = useRef<HTMLAudioElement>(undefined);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
   // The ref is what the scroll and resize handlers read; the state shows the jump button.
@@ -451,7 +452,16 @@ export function ChatThreadView({
           // No browser scroll anchoring: the thread keeps its place itself. `relative`: rows measure from the scroller.
           className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
         >
-          <div ref={contentRef} className="flex flex-1 flex-col">
+          <div
+            ref={contentRef}
+            // One voice message at a time. Capture, because `play` does not bubble.
+            onPlayCapture={({ target }) => {
+              if (!(target instanceof HTMLAudioElement)) return;
+              if (playingVoiceRef.current !== target) playingVoiceRef.current?.pause();
+              playingVoiceRef.current = target;
+            }}
+            className="flex flex-1 flex-col"
+          >
             {/* Takes no height, so it showing or not never moves the messages. */}
             <div className="h-0">
               <EndSentinel onVisible={hasOlder && !isLoadingOlder && !messagesLoading ? onLoadOlder : undefined} />

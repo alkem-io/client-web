@@ -54,10 +54,6 @@ export function VoicePlayer({ src, voice, isOwn, onError }: VoicePlayerProps) {
       audio.pause();
       return;
     }
-    // One voice at a time.
-    for (const other of document.querySelectorAll<HTMLAudioElement>('audio[data-voice-player]')) {
-      if (other !== audio) other.pause();
-    }
     // A file that cannot be played also fires `error`, which is what gets handled.
     void audio.play().catch(() => {});
   };
@@ -83,7 +79,6 @@ export function VoicePlayer({ src, voice, isOwn, onError }: VoicePlayerProps) {
       {/* biome-ignore lint/a11y/useMediaCaption: no caption track is available for voice messages */}
       <audio
         ref={audioRef}
-        data-voice-player=""
         src={src}
         preload="none"
         onLoadedMetadata={event => {
