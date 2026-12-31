@@ -31,3 +31,19 @@ test('shows elapsed time with cancel and send', () => {
   expect(onCancel).toHaveBeenCalledTimes(1);
   expect(onSend).toHaveBeenCalledTimes(1);
 });
+
+test('once sent, both buttons are greyed out and Send keeps the focus', () => {
+  const props = { startedAt: Date.now(), onCancel: vi.fn(), onSend: vi.fn() };
+  const { rerender } = render(<VoiceRecordingBar {...props} />);
+  const buttons = screen.getAllByRole('button');
+  for (const button of buttons) expect(button).toHaveAttribute('aria-disabled', 'false');
+
+  rerender(<VoiceRecordingBar {...props} isSending={true} />);
+  for (const button of buttons) {
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+  }
+  expect(props.onCancel).not.toHaveBeenCalled();
+  expect(props.onSend).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'crd-chat:voice.send' })).toHaveFocus();
+});

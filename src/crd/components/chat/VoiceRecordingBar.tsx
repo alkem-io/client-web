@@ -7,12 +7,17 @@ import { Button } from '@/crd/primitives/button';
 type VoiceRecordingBarProps = {
   /** When the recording started (epoch ms). */
   startedAt: number;
+  /** The recording has been sent and is being prepared: too late to cancel it or send it again. */
+  isSending?: boolean;
   onCancel: () => void;
   onSend: () => void;
 };
 
+// Not `disabled`, which would take the focus off Send and out of the chat.
+const BUTTON = 'size-8 aria-disabled:pointer-events-none aria-disabled:opacity-50';
+
 /** Takes the composer's place while a voice message is being recorded. */
-export function VoiceRecordingBar({ startedAt, onCancel, onSend }: VoiceRecordingBarProps) {
+export function VoiceRecordingBar({ startedAt, isSending = false, onCancel, onSend }: VoiceRecordingBarProps) {
   const { t } = useTranslation('crd-chat');
   const now = useNow(1000);
 
@@ -27,19 +32,21 @@ export function VoiceRecordingBar({ startedAt, onCancel, onSend }: VoiceRecordin
         type="button"
         variant="ghost"
         size="icon"
-        className="size-8"
+        className={BUTTON}
         aria-label={t('voice.cancel')}
-        onClick={onCancel}
+        aria-disabled={isSending}
+        onClick={isSending ? undefined : onCancel}
       >
         <X aria-hidden="true" className="size-4" />
       </Button>
       <Button
         type="button"
         size="icon"
-        className="size-8"
+        className={BUTTON}
         autoFocus={true}
         aria-label={t('voice.send')}
-        onClick={onSend}
+        aria-disabled={isSending}
+        onClick={isSending ? undefined : onSend}
       >
         <Send aria-hidden="true" className="size-4" />
       </Button>

@@ -216,7 +216,7 @@ export function ConversationThread({
       voiceRecording={
         voice.startedAt === undefined
           ? undefined
-          : { startedAt: voice.startedAt, onCancel: voice.cancel, onSend: voice.finish }
+          : { startedAt: voice.startedAt, isSending: voice.isSending, onCancel: voice.cancel, onSend: voice.finish }
       }
     />
   );

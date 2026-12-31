@@ -50,9 +50,11 @@ type UseVoiceMessageParams = {
   onUnavailable: () => void;
 };
 
-/** Records one voice message at a time. `startedAt` is set until the recording is handed over or dropped. */
+/** Records one voice message at a time. `startedAt` is set until the recording is handed over or dropped, and
+ *  `isSending` from the moment it can no longer be cancelled. */
 export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessageParams) => {
   const [startedAt, setStartedAt] = useState<number>();
+  const [isSending, setIsSending] = useState(false);
   const recording = useRef<Recording>(undefined);
   const pending = useRef(false);
   const disposed = useRef(false);
@@ -64,6 +66,7 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
   const clear = () => {
     recording.current = undefined;
     setStartedAt(undefined);
+    setIsSending(false);
   };
 
   /** Ends a running recording; `onStop` decides what becomes of it. */
@@ -80,6 +83,7 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
 
   const finish = () => {
     const finishedAt = Date.now();
+    if (recording.current) setIsSending(true);
     stop(async ({ mimeType, chunks, startedAt }) => {
       const recorded = await new Blob(chunks).arrayBuffer();
       let file: File;
@@ -148,5 +152,5 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
     };
   }, []);
 
-  return { supported: mimeType !== undefined, startedAt, start, cancel, finish };
+  return { supported: mimeType !== undefined, startedAt, isSending, start, cancel, finish };
 };

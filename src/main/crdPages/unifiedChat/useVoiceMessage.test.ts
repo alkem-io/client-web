@@ -106,11 +106,13 @@ describe('useVoiceMessage', () => {
     expect(recorders[0].options).toEqual({ mimeType: WEBM, audioBitsPerSecond: 32000 });
 
     await advance(3200);
+    expect(result.current.isSending).toBe(false);
     act(() => result.current.finish());
     await advance(100);
     expect(stopTrack).toHaveBeenCalledTimes(2);
     expect(decodeAudioData).toHaveBeenCalledTimes(1);
     expect(result.current.startedAt).toBeDefined();
+    expect(result.current.isSending).toBe(true);
     act(() => {
       result.current.finish();
       result.current.cancel();
@@ -128,6 +130,7 @@ describe('useVoiceMessage', () => {
     const file: File = onRecorded.mock.calls[0][0];
     expect(file).toMatchObject({ name: 'Voice message.ogg', type: 'audio/ogg' });
     expect(await file.slice(0, 4).text()).toBe('OggS');
+    expect(result.current.isSending).toBe(false);
     expect(result.current.startedAt).toBeUndefined();
     expect(onUnavailable).not.toHaveBeenCalled();
 

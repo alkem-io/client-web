@@ -103,7 +103,7 @@ type ChatThreadViewProps = {
   /** Voice messages can be recorded: the composer offers the microphone beside its attach control. */
   onStartVoiceMessage?: () => void;
   /** A voice message is being recorded: its bar takes the composer's place. */
-  voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void };
+  voiceRecording?: { startedAt: number; isSending?: boolean; onCancel: () => void; onSend: () => void };
 };
 
 /** How close to the bottom still counts as reading the latest message. */
@@ -578,6 +578,7 @@ export function ChatThreadView({
           {voiceRecording ? (
             <VoiceRecordingBar
               startedAt={voiceRecording.startedAt}
+              isSending={voiceRecording.isSending}
               onCancel={voiceRecording.onCancel}
               // Sending takes the reader to their message, as the composer's own send does.
               onSend={() => {
