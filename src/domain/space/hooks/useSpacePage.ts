@@ -33,7 +33,7 @@ export { type SpacePageNeed, spacePageVariables, spaceTreeVariables } from './sp
 // One size per list, changed later on its own (S23-LIST-PAGE-500; 021 data-model.md "Documents").
 export const MEMBERS_FIRST = 500;
 // SpacePosts and Post.responses share the server's 100-row connection limit.
-const POST_CONNECTION_FIRST = 100;
+export const POST_CONNECTION_FIRST = 100;
 
 /** Continuation pages already asked for, by read, subject and cursor: each is sent once, whichever reader asks first. */
 const continuations = new WeakMap<object, Set<string>>();
@@ -440,13 +440,13 @@ export const usePostResponses = (
     fetchMore({
       variables: { after, first },
       updateQuery: (previous, { fetchMoreResult }) => {
+        // A live ordinary refresh may have replaced this continuation's anchor.
+        if (channel === PostResponseChannel.Ordinary && previous.post?.responses.pageInfo.endCursor !== after)
+          return previous;
         const next = fetchMoreResult.post;
         if (!next || next.responses.pageInfo.endCursor === after)
           throw new Error('The post response cursor did not advance');
-        const responses = appendPage(previous.post?.responses, next.responses);
-        // A live card may already be visible after the last server cursor.
-        const edges = [...new Map(responses.edges.map(edge => [edge.node.id, edge])).values()];
-        return { post: { ...next, responses: { ...responses, edges } } };
+        return { post: { ...next, responses: appendPage(previous.post?.responses, next.responses) } };
       },
     });
   useCompletePages(

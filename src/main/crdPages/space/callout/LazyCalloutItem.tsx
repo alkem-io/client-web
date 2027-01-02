@@ -161,15 +161,20 @@ function LazyCalloutItemContent({
     trackVisibility: true,
     triggerOnce: true,
   });
+  const previewFirst = onlyType === CalloutContributionType.Link ? 4 : PREVIEW_RESPONSES_PAGE;
   const postResponses = usePostResponses(
     !hasStagePreview && !isBoard && responseTypes.length > 0 && previewInView ? calloutsSetId : undefined,
     post.id,
-    { limit: onlyType === CalloutContributionType.Link ? 4 : PREVIEW_RESPONSES_PAGE }
+    { limit: previewFirst }
   );
   const preview = hasStagePreview ? stagePreview.responses : undefined;
   const responses = preview?.edges.map(edge => edge.node) ?? postResponses.responses ?? [];
   const callout = mapPostToCallout(post, responses, calloutsSetId);
-  useResponseCreatedSubscription(post.id, responseTypes.length === 0);
+  useResponseCreatedSubscription(
+    post.id,
+    responseTypes.length === 0,
+    isBoard ? undefined : hasStagePreview ? { first: PREVIEW_RESPONSES_PAGE, stage: true } : { first: previewFirst }
+  );
   const [boardDialogOpen, setBoardDialogOpen] = useState(false);
   // The task shown in its focused dialog on top of the board-only dialog.
   const [boardTaskId, setBoardTaskId] = useState<string | undefined>();

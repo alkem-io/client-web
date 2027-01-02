@@ -37,6 +37,7 @@ import type {
 } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { signedCopies } from '@/domain/collaboration/memo/model/MemoModel';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import { decodeOrdinaryResponseTypes } from '@/domain/collaboration/post/ordinaryResponseTypes';
 import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
@@ -311,12 +312,10 @@ export const documentContributionType = (docType: string): CalloutContributionTy
 export const collaboraDocumentType = (docType: DocType): string => COLLABORA_TYPE[docType] ?? '';
 
 const RESPONSE_TYPE: Record<string, CalloutContributionType> = {
-  text: CalloutContributionType.Post,
   post: CalloutContributionType.Post,
   whiteboard: CalloutContributionType.Whiteboard,
   memo: CalloutContributionType.Memo,
   collabora_document: CalloutContributionType.CollaboraDocument,
-  task: CalloutContributionType.Post,
   link: CalloutContributionType.Link,
 };
 
@@ -518,7 +517,7 @@ function collectionFramingSettings(post: FramedPost): Partial<CalloutDetailsMode
 }
 
 export function ordinaryContributionTypes(types: readonly string[]): CalloutContributionType[] {
-  return types.flatMap(type => (RESPONSE_TYPE[type] ? [RESPONSE_TYPE[type]] : []));
+  return decodeOrdinaryResponseTypes(types).map(type => RESPONSE_TYPE[type]);
 }
 
 /**

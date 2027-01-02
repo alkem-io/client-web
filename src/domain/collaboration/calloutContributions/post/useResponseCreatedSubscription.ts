@@ -1,36 +1,66 @@
-import type { Reference, StoreObject } from '@apollo/client';
+import { gql, type Reference, type StoreObject } from '@apollo/client';
+import { useRef } from 'react';
 import {
   PostCardFragmentDoc,
   ResponseCardFragmentDoc,
+  SpacePostResponsesDocument,
   useResponseCreatedSubscription as useResponseCreated,
 } from '@/core/apollo/generated-v2/apollo-hooks';
+import { PostOrder, type SpacePostResponsesQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { error as logError } from '@/core/logging/sentry/log';
 import { sortBySortOrder } from '@/core/utils/sortBySortOrder';
+import { POST_CONNECTION_FIRST } from '@/domain/space/hooks/useSpacePage';
 
-const ordinary = (field: string) => field.includes('"channel":"ORDINARY"');
+const ordinaryCount = gql`
+  fragment LiveOrdinaryResponseCount on Post { responseCount(channel: ORDINARY) }
+`;
 
-type ResponseConnection = {
-  edges: { __typename: 'PostEdge'; node: Reference; cursor: string }[];
-  pageInfo: { hasNextPage: boolean; endCursor: string | null };
-  totalCount: number;
+// StagePostPreview omits mine and order, while SpacePostResponses supplies the default arguments.
+const ordinaryWindow = gql`
+  fragment LiveOrdinaryResponseWindow on Post {
+    responses(first: $first, channel: ORDINARY, mine: $mine, order: $order) {
+      edges { cursor node { id sortOrder } }
+      pageInfo { endCursor hasNextPage }
+      totalCount
+    }
+  }
+`;
+
+type PostWindow = {
+  __typename: 'Post';
+  responses: {
+    edges: { __typename?: 'PostEdge'; cursor: string; node: { __typename?: 'Post'; id: string; sortOrder: number } }[];
+    pageInfo: { endCursor?: string | null; hasNextPage: boolean };
+    totalCount?: number | null;
+  };
 };
 
-export function useResponseCreatedSubscription(post: string, skip: boolean) {
+export function useResponseCreatedSubscription(
+  post: string,
+  skip: boolean,
+  preview?: { first: number; stage?: boolean }
+) {
+  const latestReads = useRef(new Map<number, Promise<unknown>>());
   useResponseCreated({
     variables: { post },
     skip,
     fetchPolicy: 'no-cache',
     ignoreResults: true,
-    onData: ({ client: { cache }, data }) => {
+    onData: ({ client, data }) => {
       const response = data.data?.responseCreated;
       if (!response || response.contentKind === 'form_response') return;
+      const { cache } = client;
       const id = cache.identify({ __typename: 'Post', id: post });
       const responseId = cache.identify({ __typename: 'Post', id: response.id });
-      // The create mutation can return only the ID. A cached card, unlike that stub, already follows the server read
-      // or a previous push, including when it fell outside a bounded preview.
+      // An ID-only mutation result does not yet contain a card. A complete card also covers repeat pushes.
       if (
         !id ||
         !responseId ||
-        cache.readFragment({ id: responseId, fragment: ResponseCardFragmentDoc, fragmentName: 'ResponseCard' })
+        cache.readFragment({
+          id: responseId,
+          fragment: ResponseCardFragmentDoc,
+          fragmentName: 'ResponseCard',
+        })
       )
         return;
 
@@ -38,43 +68,13 @@ export function useResponseCreatedSubscription(post: string, skip: boolean) {
         update: cache => {
           const node = cache.writeFragment({ fragment: PostCardFragmentDoc, fragmentName: 'PostCard', data: response });
           if (!node) return;
-          cache.modify<{ responses: ResponseConnection; responseCount: number; content: StoreObject | null }>({
+          cache.updateFragment<{ responseCount: number }>(
+            { id, fragment: ordinaryCount },
+            current => current && { ...current, responseCount: current.responseCount + 1 }
+          );
+          cache.modify<{ content: StoreObject | null }>({
             id,
             fields: {
-              responses(existing, { storeFieldName, readField, isReference }) {
-                if (!ordinary(storeFieldName) || isReference(existing)) return existing;
-                const { first, after, mine, order } = JSON.parse(storeFieldName.slice('responses('.length, -1));
-                if (after || mine || (order && order !== 'MANUAL')) return existing;
-                const { edges, pageInfo } = existing;
-                const totalCount = existing.totalCount + 1;
-                if (edges.some(edge => readField('id', edge.node) === response.id)) return existing;
-                const index = edges.findIndex(
-                  ({ node }) =>
-                    sortBySortOrder(response, {
-                      id: readField('id', node),
-                      sortOrder: readField('sortOrder', node) ?? 0,
-                    }) < 0
-                );
-                if (pageInfo.hasNextPage && index < 0) return { ...existing, totalCount };
-                const next = [...edges];
-                // Pushes have no cursor. Keep the server cursor used to continue the loaded page.
-                next.splice(index < 0 ? edges.length : index, 0, { __typename: 'PostEdge', node, cursor: '' });
-                // A continued list already contains more than first and keeps those pages.
-                if (edges.length === first) next.pop();
-                return {
-                  ...existing,
-                  totalCount,
-                  edges: next,
-                  pageInfo: {
-                    ...pageInfo,
-                    endCursor: next.findLast(edge => edge.cursor)?.cursor ?? null,
-                    hasNextPage: totalCount > next.length,
-                  },
-                };
-              },
-              responseCount(count, { storeFieldName }) {
-                return ordinary(storeFieldName) ? count + 1 : count;
-              },
               content(content, { readField, isReference }) {
                 if (!content || isReference(content) || content.__typename !== 'TaskBoardContent') return content;
                 const tasks = readField<Reference[]>('tasks', content);
@@ -83,6 +83,65 @@ export function useResponseCreatedSubscription(post: string, skip: boolean) {
               },
             },
           });
+          for (const { first, stage } of [preview, { first: POST_CONNECTION_FIRST }].filter(
+            window => window !== undefined
+          )) {
+            const variables = { post, first, mine: false, order: PostOrder.Manual };
+            const fragment = { id, fragment: ordinaryWindow, variables: stage ? { first } : variables };
+            const current = cache.readFragment<PostWindow>(fragment);
+            if (!current) continue;
+            const { edges, pageInfo, totalCount } = current.responses;
+            const nextCount = totalCount == null ? totalCount : totalCount + 1;
+            if (edges.some(edge => edge.node.id === response.id)) continue;
+            const index = edges.findIndex(({ node }) => sortBySortOrder(response, node) < 0);
+            const outside = pageInfo.hasNextPage && index < 0;
+            const needsAnchor = edges.length === first && !outside;
+            const next = [...edges];
+            // Local cards can fill a complete window. The server alone sets its continuation cursor.
+            if (!outside && !needsAnchor) {
+              next.splice(index < 0 ? edges.length : index, 0, { __typename: 'PostEdge', cursor: '', node: response });
+            }
+            cache.writeFragment<PostWindow>({
+              ...fragment,
+              data: { ...current, responses: { ...current.responses, edges: next, totalCount: nextCount } },
+            });
+            if (!needsAnchor) continue;
+            const query = SpacePostResponsesDocument;
+            const read = client.query<SpacePostResponsesQuery>({
+              query,
+              variables,
+              fetchPolicy: 'no-cache',
+              context: { queryDeduplication: false },
+            });
+            latestReads.current.set(first, read);
+            void read
+              .then(({ data }) => {
+                if (!data.post || latestReads.current.get(first) !== read) return;
+                const observedCount = cache.readFragment<PostWindow>(fragment)?.responses.totalCount;
+                const responses = data.post.responses;
+                // A later card beyond the page can increase the local count without needing another read.
+                const refreshed = {
+                  ...data.post,
+                  responses:
+                    nextCount != null &&
+                    observedCount != null &&
+                    observedCount > nextCount &&
+                    responses.totalCount != null
+                      ? { ...responses, totalCount: Math.max(observedCount, responses.totalCount) }
+                      : responses,
+                };
+                cache.batch({
+                  update(cache) {
+                    cache.writeQuery({ query, variables, data: { post: refreshed } });
+                    if (stage) cache.writeFragment({ ...fragment, data: refreshed });
+                  },
+                });
+              })
+              .catch(logError)
+              .finally(() => {
+                if (latestReads.current.get(first) === read) latestReads.current.delete(first);
+              });
+          }
         },
       });
     },

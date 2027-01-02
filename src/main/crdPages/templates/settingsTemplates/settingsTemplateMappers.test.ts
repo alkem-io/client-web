@@ -252,7 +252,7 @@ describe('mapPostTemplateContent', () => {
             },
           ],
         },
-        allowedResponseTypes: ['collabora_document'],
+        allowedResponseTypes: ['link', 'collabora_document', 'post', 'link'],
       }),
       documents: [],
     });
@@ -265,7 +265,7 @@ describe('mapPostTemplateContent', () => {
       ],
     });
     expect(content.defaultPostDescription).toBeUndefined();
-    expect(content.allowedContributionTypes).toEqual(['document']);
+    expect(content.allowedContributionTypes).toEqual(['link', 'document', 'post']);
   });
 
   it('fails loudly on a form without its declared questions', () => {

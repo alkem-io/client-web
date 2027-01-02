@@ -13,6 +13,7 @@ import type {
 } from '@/crd/components/templates/types';
 import type { FormQuestionKind } from '@/crd/forms/callout/types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { decodeOrdinaryResponseTypes } from '@/domain/collaboration/post/ordinaryResponseTypes';
 import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
@@ -35,7 +36,6 @@ export type NativePostTemplate = {
 };
 
 type CalloutTemplateContent = Extract<TemplateContent, { type: 'callout' }>;
-type ContributionType = CalloutTemplateContent['allowedContributionTypes'][number];
 
 /**
  * Native post `contentKind` (+ the content document's `docType`) → the CRD framing kind, per the callout-framing
@@ -151,15 +151,6 @@ function mapFormPreview(responseDefaults: unknown): TemplateFormPreview {
   };
 }
 
-const contributionType: Record<string, ContributionType> = {
-  post: 'post',
-  task: 'post',
-  link: 'link',
-  whiteboard: 'whiteboard',
-  memo: 'memo',
-  collabora_document: 'document',
-};
-
 /**
  * The POST template's body → the callout preview (templates-screens "callout template preview": Template.body →
  * Post.about / contentKind / content / responseKind / responsePolicy / responseDefaults). Response defaults keep
@@ -216,7 +207,11 @@ export function mapPostTemplateContent({ body, documents, memoMarkdown }: Native
           }))
         : undefined,
     allowedContributionTypes: [
-      ...new Set(body.allowedResponseTypes.flatMap(type => (contributionType[type] ? [contributionType[type]] : []))),
+      ...new Set(
+        decodeOrdinaryResponseTypes(body.allowedResponseTypes).map(type =>
+          type === 'collabora_document' ? 'document' : type
+        )
+      ),
     ],
     commentsEnabled: body.commentsEnabled,
     defaultPostDescription: optionalString(ordinary, 'description', 'response_defaults') || undefined,

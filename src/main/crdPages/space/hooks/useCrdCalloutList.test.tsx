@@ -104,8 +104,10 @@ function setup({
   let pushResponse: ((response: ReturnType<typeof nativeResponseRow>) => void) | undefined;
   const previews = () => [
     {
-      ...nativePost('post-0', { allowedResponseTypes: ['post', 'link'], responseCount: 9 }),
-      responses: { ...connection(previewRows, true), totalCount: 9 },
+      ...nativePost('post-0', { allowedResponseTypes: ['post', 'link'], responseCount: serverResponses?.length ?? 9 }),
+      responses: serverResponses
+        ? manualResponsePage(serverResponses, 6)
+        : { ...connection(previewRows, true), totalCount: 9 },
     },
   ];
   const members = {
@@ -340,9 +342,14 @@ describe('Space feed load boundaries', () => {
     ]);
   });
 
-  test('updates the visible mixed response preview and unfiltered windows from a push without another read', async () => {
+  test('updates the displayed stage preview through one ordinary window read and keeps filtered windows private', async () => {
     viewport.visible = false;
-    const { client, operations, previewRows, push, wrapper } = setup();
+    const post = 'post-0';
+    const initial = Array.from({ length: 9 }, (_, sortOrder) =>
+      nativeResponseRow(post, `r${sortOrder}`, { sortOrder })
+    );
+    const serverResponses = [...initial];
+    const { client, operations, push, wrapper } = setup({ serverResponses });
     const Feed = () => {
       const feed = useSpaceStageRows(SPACE, stage, false, false, false, undefined, true);
       return <CalloutListConnector callouts={feed.posts} calloutsSetId={SPACE} />;
@@ -358,63 +365,54 @@ describe('Space feed load boundaries', () => {
     await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated']));
     expect(screen.getAllByText(/^Response r\d$/)).toHaveLength(3);
 
-    const post = 'post-0';
     const preview = () =>
       client.readFragment<StagePostPreviewFragment>({
         id: `Post:${post}`,
         fragment: StagePostPreviewFragmentDoc,
         fragmentName: 'StagePostPreview',
       });
-    const window = (variables: SpacePostResponsesQueryVariables, rows: typeof previewRows, more = false) => {
+    const window = (variables: SpacePostResponsesQueryVariables, rows: PostCardFragment[]) => {
       const query = SpacePostResponsesDocument;
       client.writeQuery({
         query,
         variables,
-        data: {
-          post: {
-            __typename: 'Post',
-            id: post,
-            responses: { ...connection(rows, more), totalCount: more ? previewRows.length : rows.length },
-          },
-        },
+        data: { post: { __typename: 'Post', id: post, responses: manualResponsePage(rows, variables.first) } },
       });
       return () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
     };
-    const detail = window({ post, first: 100 }, previewRows);
-    const four = window({ post, first: 4 }, previewRows.slice(0, 4), true);
+    const detail = window({ post, first: 100 }, initial);
     const mine = window({ post, first: 100, mine: true, order: 'NEWEST' }, []);
-    const newest = window({ post, first: 100, order: 'NEWEST' }, previewRows);
-    const submissions = window({ post, first: 100, channel: 'SUBMISSIONS' }, []);
+    const newest = window({ post, first: 100, order: 'NEWEST' }, initial);
+    const privateAnswer = nativeResponseRow(post, 'answer', { contentKind: 'form_response', sortOrder: -4 });
+    const submissions = window({ post, first: 100, channel: 'SUBMISSIONS' }, [privateAnswer]);
     const incoming = nativeResponseRow(post, 'new', { sortOrder: -1 });
     client.cache.writeFragment({ fragment: gql`fragment ExistingResponseID on Post { id }`, data: incoming });
+    serverResponses.push(incoming);
     push(incoming);
-    expect(await screen.findByText('Response new')).toBeInTheDocument();
     push(incoming);
-    push(nativeResponseRow(post, 'r0', { sortOrder: 0 }));
+    push(initial[0]);
     push(nativeResponseRow(post, 'private', { contentKind: 'form_response', sortOrder: -3 }));
-    push(nativeResponseRow(post, 'a-link', { contentKind: 'link', sortOrder: -1 }));
-    const late = nativeResponseRow(post, 'late', { sortOrder: 10 });
+    const late = nativeResponseRow(post, 'late', { contentKind: 'link', sortOrder: 10 });
+    serverResponses.push(late);
     push(late);
     push(late);
+    expect(await screen.findByText('Response new')).toBeInTheDocument();
 
     const ids = (result: { edges: { node: { id: string } }[] } | null | undefined) =>
       result?.edges.map(({ node }) => node.id);
-    expect(ids(preview()?.responses)).toEqual(['a-link', 'new', 'r0', 'r1', 'r2', 'r3']);
+    expect(ids(preview()?.responses)).toEqual(['new', 'r0', 'r1', 'r2', 'r3', 'r4']);
     expect(preview()).toMatchObject({
-      responseCount: 12,
-      responses: {
-        totalCount: 12,
-        pageInfo: { hasNextPage: true, endCursor: 'cursor-3' },
-      },
+      responseCount: 11,
+      responses: { totalCount: 11, pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[4]) } },
     });
-    expect(ids(four())).toEqual(['a-link', 'new', 'r0', 'r1']);
-    expect(four()?.pageInfo).toMatchObject({ hasNextPage: true, endCursor: 'cursor-1' });
-    expect(ids(detail())).toEqual(['a-link', 'new', ...previewRows.map(({ id }) => id), 'late']);
-    expect(detail()?.totalCount).toBe(9);
-    expect(ids(newest())).toEqual(previewRows.map(({ id }) => id));
+    expect(ids(detail())).toEqual(['new', ...initial.map(({ id }) => id), 'late']);
+    expect(detail()?.totalCount).toBe(11);
+    expect(ids(newest())).toEqual(initial.map(({ id }) => id));
     expect(ids(mine())).toEqual([]);
-    expect(ids(submissions())).toEqual([]);
-    expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated']);
+    expect(ids(submissions())).toEqual(['answer']);
+    expect(submissions()?.totalCount).toBe(1);
+    expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated', 'SpacePostResponses']);
+    expect(operations.at(-1)?.variables).toMatchObject({ post, first: 6, channel: 'ORDINARY' });
   });
 
   test('keeps a filled response window at its requested capacity and continues from a retained cursor', async () => {
@@ -433,11 +431,9 @@ describe('Space feed load boundaries', () => {
       return () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
     };
     const filled = read(3);
-    const growing = read(5);
-    const continued = read(2);
     const { result } = renderHook(
       () => {
-        useResponseCreatedSubscription(post, false);
+        useResponseCreatedSubscription(post, false, { first: 3 });
         return usePostResponses(SPACE, post, { limit: 3 });
       },
       { wrapper }
@@ -446,18 +442,14 @@ describe('Space feed load boundaries', () => {
     const tied = nativeResponseRow(post, 'tie-after-r1', { sortOrder: 1 });
     serverResponses.push(tied);
     push(tied);
-    expect(filled()).toMatchObject({
-      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }],
-      totalCount: 4,
-      pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[1]) },
-    });
-    expect(growing()).toMatchObject({
-      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }, { node: { id: 'r2' } }],
-      totalCount: 4,
-      pageInfo: { hasNextPage: false, endCursor: responseCursor(initial[2]) },
-    });
-    expect(continued()).toEqual(growing());
-    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
+    await waitFor(() =>
+      expect(filled()).toMatchObject({
+        edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }],
+        totalCount: 4,
+        pageInfo: { hasNextPage: true, endCursor: responseCursor(tied) },
+      })
+    );
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', 'SpacePostResponses']);
 
     const after = filled()?.pageInfo.endCursor;
     if (!after) throw new Error('Expected a continuation cursor');
@@ -471,11 +463,10 @@ describe('Space feed load boundaries', () => {
     expect(operations.at(-1)).toMatchObject({ name: 'SpacePostResponses', variables: { after } });
   });
 
-  test('continues a window that filled with pushed cards without repeating or skipping rows', async () => {
+  test('continues an empty window after four pushed cards without repeating or skipping rows', async () => {
     const post = 'post-0';
     const first = 3;
-    const original = nativeResponseRow(post, 'r0', { sortOrder: 0 });
-    const serverResponses = [original];
+    const serverResponses: PostCardFragment[] = [];
     const { client, operations, push, wrapper } = setup({ serverResponses });
     const variables = { post, first };
     client.writeQuery({
@@ -485,25 +476,27 @@ describe('Space feed load boundaries', () => {
     });
     const { result } = renderHook(
       () => {
-        useResponseCreatedSubscription(post, false);
+        useResponseCreatedSubscription(post, false, { first });
         return usePostResponses(SPACE, post, { limit: first });
       },
       { wrapper }
     );
     await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
-    for (const sortOrder of [1, 2, 3]) {
+    for (const sortOrder of [0, 1, 2, 3]) {
       const created = nativeResponseRow(post, `r${sortOrder}`, { sortOrder });
       serverResponses.push(created);
       push(created);
     }
     const read = () =>
       client.readQuery<SpacePostResponsesQuery>({ query: SpacePostResponsesDocument, variables })?.post?.responses;
-    expect(read()).toMatchObject({
-      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' }, cursor: '' }, { node: { id: 'r2' }, cursor: '' }],
-      totalCount: 4,
-      pageInfo: { hasNextPage: true, endCursor: responseCursor(original) },
-    });
-    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
+    await waitFor(() =>
+      expect(read()).toMatchObject({
+        edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'r2' } }],
+        totalCount: 4,
+        pageInfo: { hasNextPage: true, endCursor: responseCursor(serverResponses[2]) },
+      })
+    );
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', 'SpacePostResponses']);
     const after = read()?.pageInfo.endCursor;
     if (!after) throw new Error('Expected a continuation cursor');
     await act(() => result.current.fetchNextPage(after).then(() => undefined));

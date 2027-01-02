@@ -238,6 +238,17 @@ test.each(kinds.filter(([name]) => !['event', 'task board'].includes(name)))(
   }
 );
 
+test('retains the authored order and repeated types for ordinary response settings', () => {
+  const native = post({ allowedResponseTypes: ['link', 'memo', 'post', 'memo', 'collabora_document'] });
+  expect(mapPostToCallout(native, []).settings.contribution.allowedTypes).toEqual([
+    CalloutContributionType.Link,
+    CalloutContributionType.Memo,
+    CalloutContributionType.Post,
+    CalloutContributionType.Memo,
+    CalloutContributionType.CollaboraDocument,
+  ]);
+});
+
 test('a form-framed board reads form controls separately from the ordinary policy and defaults', () => {
   const board = post({
     contentKind: 'task_board',
