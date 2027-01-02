@@ -44,7 +44,7 @@ vi.mock('@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans', () =
   default: () => canManageLicensePlansMock(),
 }));
 
-const can = { __typename: 'SpaceCan', delete: true, privileges: ['ACCOUNT_LICENSE_MANAGE'] };
+const can = { __typename: 'SpaceCan', delete: true, editPlatformSettings: true };
 const spaces = [
   {
     __typename: 'Space',
@@ -181,7 +181,7 @@ describe('CrdAdminSpacesPage', () => {
 
   test('edit-settings action is absent without canEditPlatformSettings', () => {
     useSpacesListMock.mockReturnValue({
-      data: served([{ ...spaces[0], can: { ...can, privileges: ['READ'] } }]),
+      data: served([{ ...spaces[0], can: { ...can, editPlatformSettings: false } }]),
       loading: false,
       fetchMore: vi.fn(),
     });
