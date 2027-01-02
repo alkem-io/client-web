@@ -254,6 +254,85 @@ describe('useOwnStatusMessage', () => {
     expect(client.setPresence).toHaveBeenLastCalledWith({ presence: 'online', status_msg: '' });
   });
 
+  it('keeps the saved text until sync brings the next own presence, then follows sync', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    await act(() => result.current.setStatusMessage('In a workshop'));
+    expect(result.current.statusMessage).toBe('In a workshop');
+    act(() => client.emit(ClientEvent.Sync, presenceEvent));
+    expect(result.current.statusMessage).toBe('In a workshop');
+
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'Lunch');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    expect(result.current.statusMessage).toBe('Lunch');
+  });
+
+  it('follows a later change when sync brings the saved text before the save returns', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    client.setPresence.mockImplementationOnce(async () => {
+      client.users['@me:hs'] = reported('online', 'In a workshop');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    await act(() => result.current.setStatusMessage('In a workshop'));
+    expect(result.current.statusMessage).toBe('In a workshop');
+
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'From another device');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    expect(result.current.statusMessage).toBe('From another device');
+  });
+
+  it('shows a change from another device that sync brings after the own echo, before the save returns', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    let accept: () => void = () => {};
+    client.setPresence.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          accept = resolve;
+        })
+    );
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = result.current.setStatusMessage('In a workshop');
+    });
+    await waitFor(() => expect(client.setPresence).toHaveBeenCalledOnce());
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'In a workshop');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'From another device');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    expect(result.current.statusMessage).toBe('In a workshop');
+
+    accept();
+    await act(() => saving);
+    expect(result.current.statusMessage).toBe('From another device');
+  });
+
+  it('shows the synced text again when the homeserver refuses the new one', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    client.setPresence.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    await act(() => expect(result.current.setStatusMessage('Away')).rejects.toThrow('M_FORBIDDEN'));
+
+    expect(result.current.statusMessage).toBe('Lunch');
+  });
+
   it('a save overtaken while it waits on the rate limit neither sends late nor hides the newer text', async () => {
     const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
     client.setPresence.mockRejectedValueOnce({ errcode: 'M_LIMIT_EXCEEDED', data: { retry_after_ms: 30 } });
@@ -269,8 +348,9 @@ describe('useOwnStatusMessage', () => {
       second = result.current.setStatusMessage('New');
     });
     await act(() => second);
-    expect(result.current.statusMessage).toBe('Lunch');
+    expect(result.current.statusMessage).toBe('New');
     await act(() => first);
+    expect(result.current.statusMessage).toBe('New');
 
     // The rate-limited 'Old' and the accepted 'New': 'Old' is never retried.
     expect(client.setPresence).toHaveBeenCalledTimes(2);
@@ -302,6 +382,7 @@ describe('useOwnStatusMessage', () => {
     await act(() => saving);
 
     expect(client.setPresence).toHaveBeenCalledOnce();
+    expect(result.current.statusMessage).toBe('Lunch');
   });
 
   it('sends nothing while "Show when I\'m online" is off, since a status message would say online', async () => {
