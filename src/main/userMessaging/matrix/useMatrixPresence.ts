@@ -107,14 +107,15 @@ export const useOwnStatusMessage = () => {
     const update = { presence: 'online' as const, status_msg: text.trim().slice(0, 100) };
     latestSave.current += 1;
     const save = latestSave.current;
+    const before = readSnapshot();
     let shown: typeof pending = null;
-    setPending({ text: update.status_msg, sending: true });
+    setPending({ text: update.status_msg, sending: true, savedOver: before });
     try {
       // A newer save, or switching the setting off, now owns the value; sending this one late would undo it.
       await setPresenceRetryingOnce(client, update, () => save === latestSave.current && showOnlineOf(client));
       // Switched off meanwhile: the message may not have been sent, and is cleared anyway.
       if (showOnlineOf(client)) {
-        shown = { text: update.status_msg, sending: false, savedOver: readSnapshot() };
+        shown = { text: update.status_msg, sending: false, savedOver: before };
       }
     } finally {
       if (save === latestSave.current) {

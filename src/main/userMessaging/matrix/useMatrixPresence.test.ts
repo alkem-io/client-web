@@ -290,6 +290,38 @@ describe('useOwnStatusMessage', () => {
     expect(result.current.statusMessage).toBe('From another device');
   });
 
+  it('shows a change from another device that sync brings after the own echo, before the save returns', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    let accept: () => void = () => {};
+    client.setPresence.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          accept = resolve;
+        })
+    );
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = result.current.setStatusMessage('In a workshop');
+    });
+    await waitFor(() => expect(client.setPresence).toHaveBeenCalledOnce());
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'In a workshop');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    act(() => {
+      client.users['@me:hs'] = reported('online', 'From another device');
+      client.emit(ClientEvent.Event, presenceEvent);
+    });
+    expect(result.current.statusMessage).toBe('In a workshop');
+
+    accept();
+    await act(() => saving);
+    expect(result.current.statusMessage).toBe('From another device');
+  });
+
   it('shows the synced text again when the homeserver refuses the new one', async () => {
     const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
     client.setPresence.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
