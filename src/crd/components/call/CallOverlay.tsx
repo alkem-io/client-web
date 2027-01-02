@@ -1,7 +1,13 @@
 import { ExternalLinkIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
+import { useVisibleViewportArea } from '@/crd/hooks/useVisibleViewportArea';
+import { OverlayLayerContext } from '@/crd/lib/overlayLayer';
 import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal, DialogTitle } from '@/crd/primitives/dialog';
+
+export const callHeaderIconButtonClass =
+  'flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 type CallOverlayConfirm = {
   open: boolean;
@@ -30,8 +36,16 @@ type CallOverlayProps = CallOverlayLicenseLink & {
   closeLabel: string;
   /** The close button or Escape; the consumer decides whether to confirm first. */
   onRequestClose: () => void;
+  /** Set while Escape has something to close before the call itself: it then does this instead. */
+  onEscape?: () => void;
   /** Shown above the overlay when closing needs a confirmation. */
   confirm?: CallOverlayConfirm;
+  /** Controls shown in the top bar, just before close. */
+  headerActions?: ReactNode;
+  /** Shown with the call: a sibling of the call region, never around it, so the call UI stays mounted in place. */
+  sidePanel?: ReactNode;
+  /** The side panel is mounted but not shown. */
+  sidePanelHidden?: boolean;
   /** The call UI itself. */
   children: ReactNode;
 };
@@ -46,19 +60,31 @@ export function CallOverlay({
   label,
   closeLabel,
   onRequestClose,
+  onEscape,
   licenseHref,
   licenseLabel,
   licenseNewTabLabel,
   confirm,
+  headerActions,
+  sidePanel,
+  sidePanelHidden,
   children,
 }: CallOverlayProps) {
+  // Below 56rem the call's own controls do not fit beside the side panel, so the panel covers the call (`CallChatPanel`).
+  const isTooNarrowForBoth = useMediaQuery('not all and (min-width: 56rem)');
+  const sidePanelCoversCall = isTooNarrowForBoth && Boolean(sidePanel) && !sidePanelHidden;
+  // Below `md` the window is full screen as well: follow the visible area so the panel's composer stays above the
+  // on-screen keyboard.
+  const isFullScreen = useMediaQuery('not all and (min-width: 48rem)');
+  const visibleArea = useVisibleViewportArea(open && isFullScreen && sidePanelCoversCall);
   return (
     <>
       <Dialog
         open={open}
         onOpenChange={next => {
+          // Only Escape gets here: a press outside is ignored, and the close button asks by itself.
           if (!next) {
-            onRequestClose();
+            (onEscape ?? onRequestClose)();
           }
         }}
       >
@@ -68,6 +94,7 @@ export function CallOverlay({
             aria-describedby={undefined}
             data-testid="call-overlay"
             onInteractOutside={event => event.preventDefault()}
+            style={visibleArea ? { ...visibleArea, bottom: 'auto' } : undefined}
             className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-background md:inset-auto md:top-1/2 md:left-1/2 md:h-[90vh] md:w-[90vw] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:border md:border-border md:shadow-lg"
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
@@ -85,18 +112,27 @@ export function CallOverlay({
                     <ExternalLinkIcon aria-hidden="true" className="size-3" />
                   </a>
                 )}
+                {headerActions}
                 <button
                   type="button"
                   aria-label={closeLabel}
                   onClick={onRequestClose}
                   data-testid="call-overlay-close"
-                  className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={callHeaderIconButtonClass}
                 >
                   <XIcon aria-hidden="true" className="size-4" />
                 </button>
               </div>
             </div>
-            <div className="min-h-0 flex-1">{children}</div>
+            <div className="relative flex min-h-0 flex-1">
+              {/* Moving or remounting the call UI reloads it and drops the call: this region only changes width. */}
+              {/* Covered, it is out of sight: keyboard and assistive technology must not reach its controls. */}
+              <div inert={sidePanelCoversCall} data-testid="call-region" className="min-w-0 flex-1">
+                {children}
+              </div>
+              {/* What the panel opens is portalled out of this window, so it needs a layer above it. */}
+              <OverlayLayerContext value="z-[90]">{sidePanel}</OverlayLayerContext>
+            </div>
           </DialogContentRaw>
         </DialogPortal>
       </Dialog>

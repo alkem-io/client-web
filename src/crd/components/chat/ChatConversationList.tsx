@@ -1,4 +1,4 @@
-import { Bell, BellOff, EllipsisVertical, Link, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
+import { Bell, BellOff, EllipsisVertical, Link, Mic, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -170,6 +170,11 @@ export function ChatConversationList({
                         ) : item.lastMessageCall ? (
                           <span className={cn(item.lastMessageCall === 'missed' && 'text-destructive')}>
                             {t(`call.row.${item.lastMessageCall}` as 'call.row.missed')}
+                          </span>
+                        ) : item.lastMessageIsVoice ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Mic aria-hidden="true" className="size-3 shrink-0" />
+                            {t('voice.message')}
                           </span>
                         ) : item.lastMessagePreview?.trim() ? (
                           item.lastMessagePreview

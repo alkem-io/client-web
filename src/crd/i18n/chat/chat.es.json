@@ -107,11 +107,14 @@
   },
   "thread": {
     "back": "Volver a las conversaciones",
+    "backUnread_one": "Volver a las conversaciones, {{count}} chat más con mensajes sin leer",
+    "backUnread_other": "Volver a las conversaciones, {{count}} chats más con mensajes sin leer",
     "loading": "Cargando mensajes",
     "loadingOlder": "Cargando mensajes anteriores",
     "jumpToLatest": "Ir a los mensajes más recientes",
     "addReaction": "Añadir reacción",
     "options": "Opciones del chat",
+    "messageOptions": "Opciones del mensaje",
     "messagePlaceholder": "Escribe un mensaje…"
   },
   "reply": {
@@ -188,6 +191,11 @@
     "close": "Cerrar llamada",
     "license": "Licencia de código abierto",
     "opensInNewTab": "se abre en una pestaña nueva",
+    "chat": {
+      "backToCall": "Volver a la llamada",
+      "newMessages": "Mensajes nuevos",
+      "loadFailed": "No se pudo cargar el chat."
+    },
     "leaveConfirm": {
       "title": "¿Salir de la llamada?",
       "description": "Saldrás de la llamada. Los demás pueden continuar sin ti.",
@@ -226,5 +234,11 @@
     "showOnlineOn": "Activado: las personas con las que chateas ven cuándo estás en línea y tu estado.",
     "showOnlineOff": "Desactivado: nadie ve que estás en línea ni tu estado, y tú no ves los de los demás.",
     "showOnlineSaveError": "No pudimos guardar tu ajuste de presencia. Inténtalo de nuevo."
+  },
+  "voice": {
+    "message": "Mensaje de voz",
+    "recording": "Grabando mensaje de voz",
+    "cancel": "Cancelar",
+    "send": "Enviar mensaje de voz"
   }
 }

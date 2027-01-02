@@ -1,4 +1,5 @@
 import { type Browser, type Locator, type Page, expect, test } from '@playwright/test';
+import { pickFromMessageMenu } from '../fixtures/chatMessage';
 import { LoginPage } from '../fixtures/loginPage';
 
 /**
@@ -89,12 +90,8 @@ const threadPanel = (page: Page): Locator =>
 
 const bubbleTexts = (page: Page) =>
   threadPanel(page)
-    .locator('div.rounded-2xl')
-    .evaluateAll(els =>
-      els
-        .filter(el => el.className.includes('max-w-[85%]'))
-        .map(el => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-    );
+    .locator('[data-message-id] div.rounded-2xl')
+    .evaluateAll(els => els.map(el => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
 
 async function openConversation(page: Page, counterpartName: string, canCreate: boolean) {
   await page.getByRole('button', { name: 'Open chat' }).click();
@@ -210,9 +207,9 @@ test.describe('145 US4 — edits travel between Element and the web client', () 
     // ---- AS2: web -> Element
     const original = await sendFromUi(`us4 web original ${tag}`);
     const panel = threadPanel(sender.page);
-    const originalBubble = panel.locator('div.rounded-2xl').filter({ hasText: `us4 web original ${tag}` }).last();
-    await originalBubble.hover();
-    await originalBubble.locator('xpath=..').getByRole('button', { name: 'Edit', exact: true }).click();
+    const originalRow = panel.locator('[data-message-id]').filter({ hasText: `us4 web original ${tag}` }).last();
+    await originalRow.hover();
+    await pickFromMessageMenu(originalRow, 'Edit');
     await expect(panel.getByText('Editing message')).toBeVisible();
     const edited = `us4 web edited ${tag}`;
     const before = sends.length;

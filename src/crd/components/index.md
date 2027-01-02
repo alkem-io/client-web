@@ -108,7 +108,7 @@ name-link); row vs. stacked layout follows the card's own measured width
 
 ### WhiteboardEditorShell (`whiteboard/WhiteboardEditorShell.tsx`)
 
-Full-screen dialog shell for the whiteboard editor. Accepts `title`, `titleExtra`, `headerActions`, `children` (canvas slot), and `footer` as ReactNode props. Used by both multi-user (collaborative) and single-user (save mode) whiteboard contexts.
+Full-screen dialog shell for the whiteboard editor. Accepts `title`, `titleExtra`, `headerActions`, `notice` (strip above the canvas), `children` (canvas slot), and `footer` as ReactNode props. Used by both multi-user (collaborative) and single-user (save mode) whiteboard contexts.
 
 ### WhiteboardDisplayName (`whiteboard/WhiteboardDisplayName.tsx`)
 
@@ -145,6 +145,10 @@ Guest name prompt dialog for public whiteboard access. Welcome text, name input 
 ### WhiteboardErrorState (`whiteboard/WhiteboardErrorState.tsx`)
 
 Centered error display with AlertCircle icon, title, message, and optional retry button. Used for 404 and 500 states on the public whiteboard page.
+
+### WhiteboardAccessEndedNotice (`whiteboard/WhiteboardAccessEndedNotice.tsx`)
+
+Warning strip (`role="alert"`) telling a guest that their access to the open whiteboard has ended and that the content on screen may be out of date. Goes in the `notice` slot of `WhiteboardEditorShell`.
 
 ## forms/callout/
 

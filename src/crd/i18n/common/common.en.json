@@ -1671,6 +1671,10 @@
   "messageAttachments": {
     "videoLabel": "Attached video: {{name}}",
     "videoUnavailableHint": "This video cannot be played here. Download it to view.",
+    "voiceUnavailableHint": "This voice message cannot be played here. Download it to listen.",
+    "playVoice": "Play voice message",
+    "pauseVoice": "Pause voice message",
+    "seekVoice": "Position in the voice message",
     "listLabel": "Attachments",
     "imageAlt": "Attached image: {{name}}",
     "download": "Download {{name}}",

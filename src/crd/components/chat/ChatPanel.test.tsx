@@ -75,6 +75,25 @@ describe('ChatPanel', () => {
   });
 
   describe('header', () => {
+    test.each([
+      ['a desktop', false],
+      ['a phone', true],
+    ])('on %s the back button shows the unread count of other chats, up to 9+, and nothing at zero', (_name, small) => {
+      screenSize.isSmallScreen = small;
+      const onBack = () => {};
+      const { rerender } = renderPanel({ onBack, backUnreadCount: 3 });
+      // Named by backLabel alone: the badge is not read out a second time.
+      const button = screen.getByRole('button', { name: 'Back to conversations' });
+      expect(button).toHaveTextContent(/^3$/);
+
+      rerender(<ChatPanel {...baseProps} onBack={onBack} backUnreadCount={10} />);
+      expect(button).toHaveTextContent(/^9\+$/);
+
+      rerender(<ChatPanel {...baseProps} onBack={onBack} backUnreadCount={0} />);
+      expect(button).toHaveTextContent(/^$/);
+      expect(button.querySelector('[data-slot="chat-unread-badge"]')).toBeNull();
+    });
+
     test('the sound toggle shows the current state, is named after what a press does, and calls the handler', async () => {
       const onToggleSound = vi.fn();
       const { rerender } = renderPanel({ onToggleSound, soundMuted: false });

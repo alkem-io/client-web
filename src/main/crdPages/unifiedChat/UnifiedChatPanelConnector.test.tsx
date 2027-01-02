@@ -3,6 +3,7 @@ import { createClient, type MatrixClient } from 'matrix-js-sdk';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationDraftsProvider, useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
+import { closeCall, getCallOverlay, openCall } from '@/main/userMessaging/calls/callOverlayStore';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const notifyMock = vi.fn();
@@ -306,6 +307,17 @@ describe('UnifiedChatPanelConnector read marker', () => {
     expect(readMarker).toHaveBeenLastCalledWith(null);
 
     act(() => threadProps.onFollowingChange(true));
+    expect(readMarker).toHaveBeenLastCalledWith('m1');
+  });
+
+  it('writes no read marker while a call open in this tab covers the panel, and does once it is over', () => {
+    openCall({ conversationId: 'c1', matrixRoomId: '!room-1:hs', intent: 'start_call' });
+    readMarker.mockClear();
+    render(<UnifiedChatPanelConnector />);
+    expect(readMarker).toHaveBeenCalledWith(null);
+    expect(readMarker).not.toHaveBeenCalledWith('m1');
+
+    act(() => closeCall(getCallOverlay()?.widgetId ?? ''));
     expect(readMarker).toHaveBeenLastCalledWith('m1');
   });
 });

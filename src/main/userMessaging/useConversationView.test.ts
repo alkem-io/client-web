@@ -351,6 +351,22 @@ describe('useConversationView — writes use the native Matrix API', () => {
     );
   });
 
+  it('an image with text is one event, whose caption carries a mention as a text message does', async () => {
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+    const photo = { externalReference: 'mxc://hs/media-1', displayName: 'photo.png', mimeType: 'image/png' };
+    const image = { msgtype: 'm.image', url: 'mxc://hs/media-1', filename: 'photo.png' };
+
+    await act(async () => {
+      await result.current.handleSendMessage('**look**', photo);
+      await result.current.handleSendMessage('hi @Ann', photo, undefined, mention);
+    });
+
+    expect(sendEventMock.mock.calls.map(call => call[2])).toEqual([
+      { ...image, body: '**look**' },
+      { ...image, body: 'hi @Ann', ...mentioned },
+    ]);
+  });
+
   it('a reply with a mention keeps its relation', async () => {
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
 
@@ -425,6 +441,34 @@ describe('useConversationView — writes use the native Matrix API', () => {
       '!matrix-room-1',
       'm.room.message',
       { msgtype: 'm.image', body: '', url: 'mxc://hs/media-1', filename: 'photo.png' },
+      'txn-1'
+    );
+  });
+
+  it('sends a recorded voice message as an Element voice event', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+    await act(async () => {
+      expect(
+        await result.current.handleSendMessage('', {
+          externalReference: 'mxc://hs/voice-1',
+          displayName: 'Voice message.ogg',
+          mimeType: 'audio/ogg',
+          voice: { durationMs: 3200, waveform: [0, 512, 1024] },
+        })
+      ).toBe(true);
+    });
+    expect(sendEventMock).toHaveBeenCalledExactlyOnceWith(
+      '!matrix-room-1',
+      'm.room.message',
+      {
+        msgtype: 'm.audio',
+        body: '',
+        url: 'mxc://hs/voice-1',
+        filename: 'Voice message.ogg',
+        info: { duration: 3200 },
+        'org.matrix.msc1767.audio': { duration: 3200, waveform: [0, 512, 1024] },
+        'org.matrix.msc3245.voice': {},
+      },
       'txn-1'
     );
   });

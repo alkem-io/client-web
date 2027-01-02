@@ -107,11 +107,14 @@
   },
   "thread": {
     "back": "Zurück zu den Unterhaltungen",
+    "backUnread_one": "Zurück zu den Unterhaltungen, {{count}} weiterer Chat mit ungelesenen Nachrichten",
+    "backUnread_other": "Zurück zu den Unterhaltungen, {{count}} weitere Chats mit ungelesenen Nachrichten",
     "loading": "Nachrichten werden geladen",
     "loadingOlder": "Ältere Nachrichten werden geladen",
     "jumpToLatest": "Zu den neuesten Nachrichten",
     "addReaction": "Reaktion hinzufügen",
     "options": "Chat-Optionen",
+    "messageOptions": "Nachrichtenoptionen",
     "messagePlaceholder": "Schreibe eine Nachricht…"
   },
   "reply": {
@@ -188,6 +191,11 @@
     "close": "Anruf schließen",
     "license": "Open-Source-Lizenz",
     "opensInNewTab": "öffnet in einem neuen Tab",
+    "chat": {
+      "backToCall": "Zurück zum Anruf",
+      "newMessages": "Neue Nachrichten",
+      "loadFailed": "Der Chat konnte nicht geladen werden."
+    },
     "leaveConfirm": {
       "title": "Anruf verlassen?",
       "description": "Du verlässt den Anruf. Die anderen können ohne dich weitermachen.",
@@ -226,5 +234,11 @@
     "showOnlineOn": "An: Personen, mit denen du chattest, sehen, wann du online bist, und deinen Status.",
     "showOnlineOff": "Aus: Andere sehen weder, dass du online bist, noch deinen Status, und du siehst ihren nicht.",
     "showOnlineSaveError": "Deine Online-Einstellung konnte nicht gespeichert werden. Bitte versuche es erneut."
+  },
+  "voice": {
+    "message": "Sprachnachricht",
+    "recording": "Sprachnachricht wird aufgenommen",
+    "cancel": "Abbrechen",
+    "send": "Sprachnachricht senden"
   }
 }
