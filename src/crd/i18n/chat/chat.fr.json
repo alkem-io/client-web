@@ -234,5 +234,11 @@
     "showOnlineOn": "Activé : les personnes avec qui vous discutez voient quand vous êtes en ligne, ainsi que votre statut.",
     "showOnlineOff": "Désactivé : personne ne voit que vous êtes en ligne, ni votre statut, et vous ne voyez pas ceux des autres.",
     "showOnlineSaveError": "Impossible d'enregistrer votre paramètre de présence. Veuillez réessayer."
+  },
+  "voice": {
+    "message": "Message vocal",
+    "recording": "Enregistrement du message vocal",
+    "cancel": "Annuler",
+    "send": "Envoyer le message vocal"
   }
 }

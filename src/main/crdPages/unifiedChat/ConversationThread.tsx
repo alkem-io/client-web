@@ -8,6 +8,7 @@ import { editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
 import { useChatPaste } from './attachments/useChatPaste';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
+import { useVoiceMessage } from './useVoiceMessage';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
@@ -84,6 +85,12 @@ export function ConversationThread({
     roomId ? { roomID: roomId } : undefined,
     { textWithAttachment: true }
   );
+  const voice = useVoiceMessage({
+    onRecorded: (file, meta) => {
+      void files.sendVoice(file, meta, sendEvent);
+    },
+    onUnavailable: files.reportMicUnavailable,
+  });
   const [replyToEventId, setReplyToEventId] = useState<string>();
   // Counts the reader's own choices of what to reply to, cancelling included.
   const replyChoices = useRef(0);
@@ -163,7 +170,8 @@ export function ConversationThread({
       }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      onEdit={replyEnabled ? chooseEdit : undefined}
+      // Not while recording or sending: an open edit hides the line that says a voice message failed to send.
+      onEdit={replyEnabled && voice.startedAt === undefined && !files.isSending ? chooseEdit : undefined}
       editTarget={editTarget}
       onCancelEdit={leaveEdit}
       draft={editTarget ? editing?.text : getDraft(conversationId)}
@@ -197,6 +205,19 @@ export function ConversationThread({
       onRemoveAttachment={files.removeAttachment}
       attachmentError={files.error}
       acceptMimeTypes={files.accept}
+      onStartVoiceMessage={
+        voice.supported
+          ? () => {
+              files.clearError();
+              void voice.start();
+            }
+          : undefined
+      }
+      voiceRecording={
+        voice.startedAt === undefined
+          ? undefined
+          : { startedAt: voice.startedAt, isSending: voice.isSending, onCancel: voice.cancel, onSend: voice.finish }
+      }
     />
   );
 }

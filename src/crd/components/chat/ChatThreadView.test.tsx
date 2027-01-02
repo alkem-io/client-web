@@ -126,6 +126,108 @@ describe('ChatThreadView — composer', () => {
     expect(box).toHaveAttribute('placeholder', 'thread.messagePlaceholder');
     expect(box).toHaveAccessibleName('thread.messagePlaceholder');
   });
+
+  test('shows the recording bar in place of the composer while recording', () => {
+    const onStartVoiceMessage = vi.fn();
+    const onCancelReply = vi.fn();
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    const target = msg(at(14, 9, 0), { isOwn: true });
+    const props = {
+      messages: [target],
+      messagesLoading: false,
+      onSendMessage: vi.fn(),
+      attachmentsEnabled: true,
+      onStartVoiceMessage,
+      onCancelReply,
+    };
+    const { rerender } = render(<ChatThreadView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'comments.attachments.recordVoice' }));
+    expect(onStartVoiceMessage).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} editTarget={target} />);
+    expect(screen.queryByRole('button', { name: 'comments.attachments.recordVoice' })).not.toBeInTheDocument();
+
+    const pressEscapeOnBar = () => {
+      const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        screen.getByRole('button', { name: 'voice.send' }).dispatchEvent(escapeKey);
+      });
+      expect(escapeKey.defaultPrevented).toBe(true);
+    };
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} />);
+    expect(screen.getByRole('button', { name: 'voice.cancel' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} replyTarget={target} />);
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    expect(onCancelReply).not.toHaveBeenCalled();
+
+    rerender(<ChatThreadView {...props} />);
+    expect(screen.queryByRole('button', { name: 'voice.send' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  test('Escape cancels a recording from anywhere but a text field elsewhere on the page', () => {
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <button type="button">Chat options</button>
+        <input type="range" aria-label="seek" />
+        <ChatThreadView
+          messages={[msg(at(14, 9, 0))]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={voiceRecording}
+        />
+      </>
+    );
+    // `fireEvent` answers false when the key was claimed. After a click on plain text the body has the focus.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+    // The panel's header holds the focus after one of its menus closes.
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Chat options' }), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })).toBe(true);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    // Seeking in another voice message leaves the focus on its slider, which is no text field.
+    expect(fireEvent.keyDown(screen.getByLabelText('seek'), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(3);
+  });
+
+  test('an overlay opened over the chat takes Escape before a recording does', () => {
+    const onCancel = vi.fn();
+    render(
+      <>
+        <ChatThreadView
+          messages={[]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={{ startedAt: NOW.getTime(), onCancel, onSend: vi.fn() }}
+        />
+        <div role="dialog" aria-modal="true" aria-label="Search" />
+      </>
+    );
+    // Left unclaimed, so the overlay's own listener, added after the recording's, still gets it.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  test('a recording that ends while the user works elsewhere leaves their focus alone', () => {
+    const view = (voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void }) => (
+      <>
+        <input aria-label="elsewhere" />
+        <ChatThreadView messages={[]} messagesLoading={false} onSendMessage={vi.fn()} voiceRecording={voiceRecording} />
+      </>
+    );
+    const { rerender } = render(view({ startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() }));
+    screen.getByLabelText('elsewhere').focus();
+    rerender(view());
+    expect(screen.getByLabelText('elsewhere')).toHaveFocus();
+  });
 });
 
 describe('ChatThreadView — date separators and times', () => {
@@ -274,6 +376,63 @@ describe('ChatThreadView — exact time on demand', () => {
     const row = rowFor('message 1');
     tap(within(row).getByRole('button', { name: /^👍/ }));
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
+  });
+
+  // The native player's controls live in its shadow root, so their taps target the <audio>.
+  test('a tap on a voice player does not toggle the time', () => {
+    const voice = {
+      id: 'att-voice',
+      url: 'https://alkem.io/storage/document/voice-1',
+      displayName: 'Voice message',
+      mimeType: 'audio/ogg',
+      voice: { durationMs: 7300, waveform: [] },
+    };
+    const { container } = renderThread([msg(at(14, 9, 12), { content: 'Voice message', attachments: [voice] })]);
+    const row = container.querySelector('[data-chat-message]') as HTMLElement;
+    fireEvent.pointerUp(within(row).getByRole('slider'), { pointerType: 'touch' });
+    fireEvent.pointerUp(within(row).getByRole('button', { name: 'messageAttachments.playVoice' }), {
+      pointerType: 'touch',
+    });
+    expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
+  });
+});
+
+describe('ChatThreadView — voice messages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('starting one voice message pauses the other, and no other sound on the page', () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.play(this);
+      return Promise.resolve();
+    });
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.pause(this);
+    });
+    const call = document.body.appendChild(document.createElement('audio'));
+    const voiceMessage = (id: string) =>
+      msg(at(14, 9, 12), {
+        attachments: [
+          {
+            id,
+            url: `https://alkem.io/storage/document/${id}`,
+            displayName: 'Voice message.ogg',
+            mimeType: 'audio/ogg',
+            voice: { durationMs: 7300, waveform: [] },
+          },
+        ],
+      });
+    renderThread([voiceMessage('voice-1'), voiceMessage('voice-2')]);
+    const playButtons = () => screen.queryAllByRole('button', { name: 'messageAttachments.playVoice' });
+
+    fireEvent.click(playButtons()[0]);
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(playButtons()[0]);
+    expect(screen.getAllByRole('button', { name: 'messageAttachments.pauseVoice' })).toHaveLength(1);
+    expect(playButtons()).toHaveLength(1);
+    expect(pause.mock.contexts).not.toContain(call);
+    call.remove();
   });
 });
 

@@ -1671,6 +1671,10 @@
   "messageAttachments": {
     "videoLabel": "Vídeo adjunto: {{name}}",
     "videoUnavailableHint": "Este vídeo no se puede reproducir aquí. Descárgalo para verlo.",
+    "voiceUnavailableHint": "Este mensaje de voz no se puede reproducir aquí. Descárgalo para escucharlo.",
+    "playVoice": "Reproducir mensaje de voz",
+    "pauseVoice": "Pausar mensaje de voz",
+    "seekVoice": "Posición en el mensaje de voz",
     "listLabel": "Adjuntos",
     "imageAlt": "Imagen adjunta: {{name}}",
     "download": "Descargar {{name}}",

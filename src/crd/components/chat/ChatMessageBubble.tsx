@@ -1,4 +1,4 @@
-import { EllipsisVertical, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Mic, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import { type PointerEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
@@ -264,7 +264,12 @@ export function ChatMessageBubble({
           <span className="truncate text-caption font-medium text-primary">{replyTo.authorName}</span>
         )}
         {/* The parent is markdown like any message; its links stay text, the quote being the one control. */}
-        {replyTo.formattedBody ? (
+        {replyTo.isVoice ? (
+          <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+            <Mic aria-hidden="true" className="size-3 shrink-0" />
+            {t('voice.message')}
+          </span>
+        ) : replyTo.formattedBody ? (
           <MessageHtml
             html={replyTo.formattedBody}
             mentions={replyTo.mentions}
@@ -289,7 +294,7 @@ export function ChatMessageBubble({
   // Presses on the message's own controls — reaction pills, links — pass.
   const handleSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
     if (!onReply || event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
-    if ((event.target as HTMLElement).closest('button, a')) return;
+    if ((event.target as HTMLElement).closest('button, a, input')) return;
     // A second finger does not take over a drag already under way.
     if (swipeRef.current?.dragging) return;
     swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };

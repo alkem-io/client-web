@@ -222,6 +222,7 @@ describe('mapMessageToChatMessage — replies', () => {
       id: '$parent',
       authorName: 'Other',
       excerpt: 'the question',
+      isVoice: false,
     });
     expect(mapMessageToChatMessage(message('r2', { replyTo: { eventId: '$photo' } }), options).replyTo).toMatchObject({
       excerpt: 'photo.png',
@@ -306,6 +307,28 @@ describe('the html form of a message', () => {
       formattedBody: html.formattedBody,
       mentions: html.mentions,
     });
+  });
+
+  it('the conversation list and a quote know a voice message from other files and from a caption', () => {
+    const file = { id: 'a1', displayName: 'Voice message.ogg', mimeType: 'audio/ogg' };
+    const voice = { ...file, voice: { waveform: [] } };
+    const isVoice = (body: string, attachment: typeof file) => {
+      const parent = message('$parent', { message: body, attachments: [attachment] });
+      const listed = mapConversationToListItem(makeConversation({ lastMessage: parent }), {
+        currentUserId: ME,
+        formatTimestamp: String,
+      }).lastMessageIsVoice;
+      const quoted = mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$parent' } }), {
+        currentUserId: ME,
+        loadedMessages: new Map([['$parent', parent]]),
+      }).replyTo?.isVoice;
+      return [listed, quoted];
+    };
+
+    expect(isVoice('Voice message.ogg', voice)).toEqual([true, true]);
+    expect(isVoice('', voice)).toEqual([true, true]);
+    expect(isVoice('listen to this', voice)).toEqual([false, false]);
+    expect(isVoice('Voice message.ogg', file)).toEqual([false, false]);
   });
 
   it('the conversation list preview shows its body unchanged, and a legacy body as the name', () => {

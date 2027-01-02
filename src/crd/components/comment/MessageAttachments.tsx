@@ -10,6 +10,7 @@ import { formatBytes } from '@/crd/lib/formatBytes';
 import { cn } from '@/crd/lib/utils';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { MessageAttachment } from './types';
+import { VoicePlayer } from './VoicePlayer';
 
 type MessageAttachmentsProps = {
   attachments: MessageAttachment[];
@@ -50,7 +51,8 @@ async function downloadOriginal(load: (signal: AbortSignal) => Promise<Blob>, na
  * Renders the media attachments on a message. Images show an inline preview
  * that opens the message's media in an in-page viewer; videos use native
  * controls without preloading the timeline, plus an expand control into the
- * same viewer. Other types render a downloadable file chip.
+ * same viewer. Voice messages play inline in a
+ * `VoicePlayer`, whatever their MIME type. Other types render a downloadable file chip.
  * `url` is the integration-supplied media resource,
  * so web- and Element-origin attachments render identically. Images that fail
  * to load degrade to the same downloadable chip with an "unavailable" hint.
@@ -130,6 +132,7 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
               onFailed={markFailed(attachment, index)}
               onResolved={markResolved(attachment, index)}
               saveOriginal={saveOriginal}
+              isOwn={align === 'end'}
             />
           </li>
         ))}
@@ -178,7 +181,9 @@ function AttachmentResource({
   onFailed,
   onResolved,
   saveOriginal,
+  isOwn,
 }: InlineMediaProps & {
+  isOwn: boolean;
   onResolved: (url: string) => void;
   saveOriginal: (load: (signal: AbortSignal) => Promise<Blob>, name: string) => void;
 }) {
@@ -195,7 +200,10 @@ function AttachmentResource({
       blob => {
         if (controller.signal.aborted) return;
         // A local object URL must not turn an active file type into a page on our origin.
-        const inline = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|ogg))$/i.test(blob.type);
+        const inline =
+          /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|ogg)|audio\/(mpeg|ogg|wav|webm|aac|flac|mp4))$/i.test(
+            blob.type
+          );
         url = URL.createObjectURL(inline ? blob : new Blob([blob], { type: 'application/octet-stream' }));
         setResource({ id, load, url });
         onResolved(url);
@@ -212,12 +220,21 @@ function AttachmentResource({
 
   if (id && load && (resource?.id !== id || resource.load !== load)) {
     return (
-      <output aria-label={t('messageAttachments.loading')} className="block h-32 animate-pulse rounded-lg bg-muted" />
+      <output
+        aria-label={t('messageAttachments.loading')}
+        className={cn(
+          'block animate-pulse bg-muted',
+          attachment.voice ? 'h-12 w-64 max-w-full rounded-2xl' : 'h-32 rounded-lg'
+        )}
+      />
     );
   }
 
   const url = id && load ? resource?.url : isHttpUrl(attachment.url) ? attachment.url : undefined;
   const resolved = { ...attachment, url };
+  if (resolved.voice) {
+    return <AttachmentVoice attachment={resolved} voice={resolved.voice} isOwn={isOwn} />;
+  }
   if (isImage(resolved.mimeType)) {
     return (
       <AttachmentImage
@@ -356,6 +373,41 @@ function AttachmentVideo({ attachment, onOpen, onFailed }: InlineMediaProps) {
       </button>
       <AttachmentDownload attachment={attachment} />
     </div>
+  );
+}
+
+function AttachmentVoice({
+  attachment,
+  voice,
+  isOwn,
+}: {
+  attachment: MessageAttachment;
+  isOwn: boolean;
+  voice: NonNullable<MessageAttachment['voice']>;
+}) {
+  const { t } = useTranslation('crd-common');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [attachment.url]);
+
+  if (failed || !attachment.url) {
+    return <AttachmentFileChip attachment={attachment} hint={t('messageAttachments.voiceUnavailableHint')} />;
+  }
+
+  return (
+    <VoicePlayer
+      // A new file starts from its beginning.
+      key={attachment.url}
+      src={attachment.url}
+      voice={voice}
+      isOwn={isOwn}
+      onError={() => {
+        setFailed(true);
+        attachment.onLoadError?.();
+      }}
+    />
   );
 }
 

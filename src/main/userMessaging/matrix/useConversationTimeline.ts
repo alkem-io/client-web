@@ -2,6 +2,7 @@ import type { MatrixEvent, Room } from 'matrix-js-sdk';
 import { useEffect, useRef, useState } from 'react';
 import { useMatrixClient, useMatrixSessionEstablishing } from '@/core/matrix/activeClient';
 import { retainMatrixSyncRoom } from '@/core/matrix/matrixSyncRooms';
+import { isVoiceOnly } from '@/crd/components/comment/messageText';
 import { useCallsShown } from '../calls/useCallEligibility';
 import { newestEntryId, type ParsedMessage, projectMessages, type RawEvent, ringingUntil } from './matrixEvents';
 import {
@@ -24,7 +25,7 @@ import {
 import { type SeenBy, seenByOf } from './seenBy';
 
 /** A quoted parent that is not loaded: its text, or that its sender deleted it. */
-type ReplyPreview = { readonly excerpt?: string; readonly deleted?: boolean };
+type ReplyPreview = { readonly excerpt?: string; readonly isVoice?: boolean; readonly deleted?: boolean };
 
 type TimelineState = {
   readonly roomKey: string | null;
@@ -201,7 +202,12 @@ const useConversationTimeline = (
                 message =>
                   [
                     message.eventId,
-                    message.deleted ? { deleted: true } : { excerpt: message.body || message.media?.displayName || '' },
+                    message.deleted
+                      ? { deleted: true }
+                      : {
+                          excerpt: message.body || message.media?.displayName || '',
+                          isVoice: isVoiceOnly(message.body, message.media && [message.media]),
+                        },
                   ] as const
               )
           : []),
