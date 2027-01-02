@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react';
 import { useEffect } from 'react';
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from 'react-router-dom';
+import { HOMESERVER_PATH, maskMatrixIds, UNRECORDED_MATRIX_REQUEST } from '@/core/analytics/matrixTelemetry';
 import { appPlatform, isAppMode } from '@/core/appMode/isAppMode';
 import { hasAnalysisConsent } from '@/main/cookies/useAlkemioCookies';
 
@@ -26,22 +27,31 @@ const bootstrap = (sentryEnabled?: boolean, sentryEndpoint?: string, environment
       // Tracing, breadcrumbs and sessions need `analysis` consent; error events do not. Each hook
       // reads the cookie when it runs, so a changed choice applies without a reload.
       tracesSampler: () => (hasAnalysisConsent() ? CONSENTED_TRACES_SAMPLE_RATE : 0),
-      beforeBreadcrumb: breadcrumb => (hasAnalysisConsent() ? breadcrumb : null),
+      beforeBreadcrumb: breadcrumb =>
+        hasAnalysisConsent() && !UNRECORDED_MATRIX_REQUEST.test(breadcrumb.data?.url) ? breadcrumb : null,
+      ignoreSpans: [{ attributes: { 'url.full': UNRECORDED_MATRIX_REQUEST } }],
+      // The query of a request span also travels on its own, where nothing marks it as a homeserver's.
+      beforeSendSpan: span => {
+        if (HOMESERVER_PATH.test(String(span.attributes?.['url.path']))) delete span.attributes?.['url.query'];
+        return span;
+      },
       // Breadcrumbs kept while consent was given stay on the scope after a withdrawal.
       beforeSend: event => (hasAnalysisConsent() ? event : { ...event, breadcrumbs: undefined }),
       // Sentry 9 has no beforeSendSession, and every session envelope (on load, per navigation, on
       // an error) leaves through the transport, so the transport drops them without consent. It
-      // also drops a transaction that was sampled before consent was withdrawn. Both travel as
-      // the only item of their envelope.
+      // also drops traces sampled before consent was withdrawn: the SDK streams them as `span` items
+      // and can still send a `transaction`. None of these shares an envelope with an error event.
+      // Matrix ids are masked here because everything Sentry sends (error events, breadcrumbs,
+      // spans) passes this point.
       transport: options => {
         const transport = Sentry.makeFetchTransport(options);
         return {
           ...transport,
           send: envelope => {
             const type = envelope[1][0]?.[0].type;
-            return !hasAnalysisConsent() && (type === 'session' || type === 'transaction')
+            return !hasAnalysisConsent() && (type === 'session' || type === 'transaction' || type === 'span')
               ? Promise.resolve({})
-              : transport.send(envelope);
+              : transport.send(maskMatrixIds(envelope));
           },
         };
       },

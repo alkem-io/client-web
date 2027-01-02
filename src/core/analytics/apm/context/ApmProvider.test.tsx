@@ -18,6 +18,7 @@ const reload = vi.fn();
 
 vi.mock('@elastic/apm-rum', () => ({
   init: () => initApm(),
+  apm: { addFilter: () => {} },
 }));
 
 vi.mock('@/domain/platform/config/useConfig', () => ({

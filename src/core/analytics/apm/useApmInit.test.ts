@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CurrentUserModel } from '@/domain/community/userCurrent/model/CurrentUserModel';
 import { ALKEMIO_COOKIE_NAME, AlkemioCookieTypes } from '@/main/cookies/useAlkemioCookies';
+import { filterMatrixRequests } from './filterMatrixRequests';
 import { useApmInit, useGetOrSetApmCookie } from './useApmInit';
 
 // Regression test for #10123: an `accepted_cookies` consent cookie holding valid JSON that is
@@ -24,10 +25,14 @@ vi.mock('react-cookie', () => ({
 const addLabels = vi.fn();
 const setUserContext = vi.fn();
 const setCustomContext = vi.fn();
-const initApm = vi.fn(() => ({ setUserContext, setCustomContext, addLabels }));
+// Keeps every filter it is given, as the agent does.
+const filters = vi.hoisted((): unknown[] => []);
+const addFilter = (filter: unknown) => filters.push(filter);
+const initApm = vi.fn(() => ({ setUserContext, setCustomContext, addLabels, addFilter }));
 
 vi.mock('@elastic/apm-rum', () => ({
   init: () => initApm(),
+  apm: { addFilter: (filter: unknown) => filters.push(filter) },
 }));
 
 let rumEnabled = true;
@@ -212,6 +217,16 @@ describe('useApmInit sends only the fields we analyse', () => {
     const context = setCustomContext.mock.calls[0][0];
     expect(Object.keys(context).sort()).toEqual(['authenticated', 'language', 'screen', 'window']);
     expect(context.authenticated).toBe(true);
+  });
+
+  it('adds the Matrix filter once, however often the setup runs again', () => {
+    const { result } = renderHook(() => useApmInit(signedIn));
+
+    result.current();
+    result.current();
+
+    expect(initApm).toHaveBeenCalledTimes(2);
+    expect(filters).toEqual([filterMatrixRequests]);
   });
 
   it('does not start the agent when RUM is off in the configuration', () => {

@@ -1,4 +1,4 @@
-import { init as initApm } from '@elastic/apm-rum';
+import { apm, init as initApm } from '@elastic/apm-rum';
 // TODO Refactor to store data in localStorage, remove react-cookie npm
 import { useEffect } from 'react';
 import { useCookies } from 'react-cookie';
@@ -7,10 +7,15 @@ import { appPlatform, isAppMode } from '@/core/appMode/isAppMode';
 import type { CurrentUserModel } from '@/domain/community/userCurrent/model/CurrentUserModel';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { APM_COOKIE_NAME, apmCookieOptions, useAlkemioCookies } from '@/main/cookies/useAlkemioCookies';
+import { filterMatrixRequests } from './filterMatrixRequests';
 
 const APM_CLIENT_TRACK_COOKIE_VALUE_PREFIX = 'apm';
 const APM_CLIENT_SERVICE_NAME = 'alkemio-client-web';
 const APM_ORIENTATION_TYPE_NOT_SUPPORTED = 'orientation type not supported on this device';
+
+// Added here, not in the hook: the setup runs again whenever the user changes, and the agent keeps
+// every filter it is given.
+apm.addFilter(filterMatrixRequests);
 
 export interface ApmCustomContext {
   authenticated?: boolean;
