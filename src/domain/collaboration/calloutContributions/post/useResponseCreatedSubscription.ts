@@ -91,21 +91,18 @@ export function useResponseCreatedSubscription(
             const current = cache.readFragment<PostWindow>(fragment);
             if (!current) continue;
             const { edges, pageInfo, totalCount } = current.responses;
-            const nextCount = totalCount == null ? totalCount : totalCount + 1;
             if (edges.some(edge => edge.node.id === response.id)) continue;
-            const index = edges.findIndex(({ node }) => sortBySortOrder(response, node) < 0);
-            const outside = pageInfo.hasNextPage && index < 0;
-            const needsAnchor = edges.length === first && !outside;
-            const next = [...edges];
-            // Local cards can fill a complete window. The server alone sets its continuation cursor.
-            if (!outside && !needsAnchor) {
-              next.splice(index < 0 ? edges.length : index, 0, { __typename: 'PostEdge', cursor: '', node: response });
+            const tail = edges.at(-1)?.node;
+            const outside = pageInfo.hasNextPage && tail && sortBySortOrder(response, tail) > 0;
+            if (outside && !latestReads.current.has(first)) {
+              if (totalCount != null) {
+                cache.writeFragment<PostWindow>({
+                  ...fragment,
+                  data: { ...current, responses: { ...current.responses, totalCount: totalCount + 1 } },
+                });
+              }
+              continue;
             }
-            cache.writeFragment<PostWindow>({
-              ...fragment,
-              data: { ...current, responses: { ...current.responses, edges: next, totalCount: nextCount } },
-            });
-            if (!needsAnchor) continue;
             const query = SpacePostResponsesDocument;
             const read = client.query<SpacePostResponsesQuery>({
               query,
@@ -116,23 +113,11 @@ export function useResponseCreatedSubscription(
             latestReads.current.set(first, read);
             void read
               .then(({ data }) => {
-                if (!data.post || latestReads.current.get(first) !== read) return;
-                const observedCount = cache.readFragment<PostWindow>(fragment)?.responses.totalCount;
-                const responses = data.post.responses;
-                // A later card beyond the page can increase the local count without needing another read.
-                const refreshed = {
-                  ...data.post,
-                  responses:
-                    nextCount != null &&
-                    observedCount != null &&
-                    observedCount > nextCount &&
-                    responses.totalCount != null
-                      ? { ...responses, totalCount: Math.max(observedCount, responses.totalCount) }
-                      : responses,
-                };
+                const refreshed = data.post;
+                if (!refreshed || latestReads.current.get(first) !== read) return;
                 cache.batch({
                   update(cache) {
-                    cache.writeQuery({ query, variables, data: { post: refreshed } });
+                    cache.writeQuery({ query, variables, data });
                     if (stage) cache.writeFragment({ ...fragment, data: refreshed });
                   },
                 });

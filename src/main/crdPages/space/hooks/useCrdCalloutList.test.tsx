@@ -342,7 +342,7 @@ describe('Space feed load boundaries', () => {
     ]);
   });
 
-  test('updates the displayed stage preview through one ordinary window read and keeps filtered windows private', async () => {
+  test('refreshes the displayed stage and detail windows without rereading the feed or private submissions', async () => {
     viewport.visible = false;
     const post = 'post-0';
     const initial = Array.from({ length: 9 }, (_, sortOrder) =>
@@ -392,11 +392,11 @@ describe('Space feed load boundaries', () => {
     push(incoming);
     push(initial[0]);
     push(nativeResponseRow(post, 'private', { contentKind: 'form_response', sortOrder: -3 }));
+    expect(await screen.findByText('Response new')).toBeInTheDocument();
     const late = nativeResponseRow(post, 'late', { contentKind: 'link', sortOrder: 10 });
     serverResponses.push(late);
     push(late);
     push(late);
-    expect(await screen.findByText('Response new')).toBeInTheDocument();
 
     const ids = (result: { edges: { node: { id: string } }[] } | null | undefined) =>
       result?.edges.map(({ node }) => node.id);
@@ -405,14 +405,24 @@ describe('Space feed load boundaries', () => {
       responseCount: 11,
       responses: { totalCount: 11, pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[4]) } },
     });
-    expect(ids(detail())).toEqual(['new', ...initial.map(({ id }) => id), 'late']);
+    await waitFor(() => expect(ids(detail())).toEqual(['new', ...initial.map(({ id }) => id), 'late']));
+    expect(detail()?.edges.every(({ cursor }) => cursor !== '')).toBe(true);
     expect(detail()?.totalCount).toBe(11);
     expect(ids(newest())).toEqual(initial.map(({ id }) => id));
     expect(ids(mine())).toEqual([]);
     expect(ids(submissions())).toEqual(['answer']);
     expect(submissions()?.totalCount).toBe(1);
-    expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated', 'SpacePostResponses']);
-    expect(operations.at(-1)?.variables).toMatchObject({ post, first: 6, channel: 'ORDINARY' });
+    expect(operations.filter(({ name }) => name !== 'SpacePostResponses').map(({ name }) => name)).toEqual([
+      'SpaceStageFeed',
+      'ResponseCreated',
+    ]);
+    expect(
+      operations.filter(({ name }) => name === 'SpacePostResponses').map(({ variables }) => variables)
+    ).toMatchObject([
+      { post, first: 6, channel: 'ORDINARY' },
+      { post, first: 100, channel: 'ORDINARY' },
+      { post, first: 100, channel: 'ORDINARY' },
+    ]);
   });
 
   test('keeps a filled response window at its requested capacity and continues from a retained cursor', async () => {
@@ -482,13 +492,19 @@ describe('Space feed load boundaries', () => {
       { wrapper }
     );
     await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    const read = () =>
+      client.readQuery<SpacePostResponsesQuery>({ query: SpacePostResponsesDocument, variables })?.post?.responses;
     for (const sortOrder of [0, 1, 2, 3]) {
       const created = nativeResponseRow(post, `r${sortOrder}`, { sortOrder });
       serverResponses.push(created);
       push(created);
+      if (serverResponses.length <= first) {
+        expect(read()?.edges.every(({ cursor }) => cursor !== '')).toBe(true);
+        await waitFor(() =>
+          expect(read()?.edges.map(({ cursor }) => cursor)).toEqual(serverResponses.map(responseCursor))
+        );
+      }
     }
-    const read = () =>
-      client.readQuery<SpacePostResponsesQuery>({ query: SpacePostResponsesDocument, variables })?.post?.responses;
     await waitFor(() =>
       expect(read()).toMatchObject({
         edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'r2' } }],
@@ -496,7 +512,7 @@ describe('Space feed load boundaries', () => {
         pageInfo: { hasNextPage: true, endCursor: responseCursor(serverResponses[2]) },
       })
     );
-    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', 'SpacePostResponses']);
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', ...Array(4).fill('SpacePostResponses')]);
     const after = read()?.pageInfo.endCursor;
     if (!after) throw new Error('Expected a continuation cursor');
     await act(() => result.current.fetchNextPage(after).then(() => undefined));
