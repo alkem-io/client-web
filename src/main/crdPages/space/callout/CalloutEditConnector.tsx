@@ -5,6 +5,7 @@ import { useCalloutEditableSelectionQuery } from '@/core/apollo/generated-v2/apo
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/crd/primitives/dialog';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { CalloutFormConnector } from './CalloutFormConnector';
 
@@ -63,7 +64,7 @@ export function CalloutEditConnector({
     );
   }
 
-  const content = data?.post?.id === calloutId ? data.post.content : undefined;
+  const content = data?.post?.id === calloutId ? postFraming(data.post.content) : undefined;
   const ids = readSelection && !error && content && 'selectedIds' in content ? content.selectedIds : undefined;
   const visible = new Set(
     (content?.__typename === 'ContributorsContent'

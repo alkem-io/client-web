@@ -29,8 +29,8 @@ const MIN_MENU_ITEMS = 2;
  *
  * The split is decided on the chips outside `primaryIds`, before any selection,
  * so selecting a chip never flips the strip between the menu and flat layouts.
- * At most one of those chips is pulled into the row at a time, so the menu is
- * used only when it would still hold `MIN_MENU_ITEMS` without it.
+ * The menu is used only when it would still hold `MIN_MENU_ITEMS` after the
+ * first choice moves into the row.
  *
  * The selected chip is always in the row: a choice already made must stay
  * visible and clearable without reopening a menu. A chip the user clears also
@@ -42,7 +42,7 @@ const MIN_MENU_ITEMS = 2;
 export function useChipOverflow<Chip extends { id: string }>(
   chips: Chip[],
   primaryIds: Chip['id'][],
-  value: Chip['id'] | 'none'
+  value: Chip['id'] | 'none' | readonly Chip['id'][]
 ) {
   const [clearedId, keepInRow] = useState<Chip['id'] | undefined>(undefined);
   const overflow = chips.filter(chip => !primaryIds.includes(chip.id));
@@ -52,7 +52,9 @@ export function useChipOverflow<Chip extends { id: string }>(
     return { rowChips: chips, menuChips: [], keepInRow };
   }
   const inRow = (chip: Chip) =>
-    primaryIds.includes(chip.id) || chip.id === value || (value === 'none' && chip.id === clearedId);
+    primaryIds.includes(chip.id) ||
+    (chip.id === clearedId && (typeof value !== 'string' || value === 'none')) ||
+    (typeof value === 'string' ? chip.id === value : value.includes(chip.id));
   return { rowChips: chips.filter(inRow), menuChips: chips.filter(chip => !inRow(chip)), keepInRow };
 }
 

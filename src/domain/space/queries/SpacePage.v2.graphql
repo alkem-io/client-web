@@ -28,7 +28,7 @@ query SpaceViewerStanding($space: UUID!) {
 }
 
 # Legacy loads the active tab's ordered list before observing the cards.
-query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
+query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withCards: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(space: $space, stage: $stage, order: MANUAL, first: $first, after: $after) {
     tagCounts @include(if: $withTags) { tag count }
     edges {
@@ -36,8 +36,9 @@ query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, 
       node {
         id
         sortOrder
+        ...StagePostPreview @include(if: $withCards)
         ... @include(if: $phaseMetadata) {
-          url status contentKind responseKind responsePolicy responseCount commentsEnabled tags
+          url status contentKind responseKind allowedResponseTypes responsePolicy responseCount(channel: ORDINARY) commentsEnabled tags
           about { displayName description }
           can { update }
           stage { id }
@@ -89,10 +90,10 @@ fragment SpaceNavigationRows on NodeConnection {
   totalCount
 }
 
-query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL) {
+query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL, $channel: PostResponseChannel! = ORDINARY) {
   post(id: $post) {
     id
-    responses(first: $first, after: $after, mine: $mine, order: $order) {
+    responses(first: $first, after: $after, mine: $mine, order: $order, channel: $channel) {
       edges { cursor node { ...PostCard } }
       pageInfo { hasNextPage endCursor }
       totalCount
@@ -104,10 +105,15 @@ query SpaceContributorCards($post: UUID!, $actorType: String!) {
   post(id: $post) {
     id
     content {
-      ... on ContributorsContent {
-        contributorDetails(actorType: $actorType) { actor { ...ContributorCard } roleLabel joinedDate }
-      }
+      ...ContributorFrameCards
+      ... on TaskBoardContent { framing { ...ContributorFrameCards } }
     }
+  }
+}
+
+fragment ContributorFrameCards on PostContent {
+  ... on ContributorsContent {
+    contributorDetails(actorType: $actorType) { actor { ...ContributorCard } roleLabel joinedDate }
   }
 }
 
@@ -264,9 +270,10 @@ fragment PostBody on Post {
   tags
   commentsEnabled
   responseKind
+  allowedResponseTypes
   responsePolicy
   responseDefaults
-  responseCount
+  responseCount(channel: ORDINARY)
   stage { id }
   about { displayName description }
   links { id title description uri file { id url } sortOrder }
@@ -277,58 +284,76 @@ fragment PostBody on Post {
   reactions { total emojis myReactionEmoji allowed }
   can { read update delete respond vote react comment move moveTask manageColumns }
   content {
-    __typename
-    ... on DocumentContent {
-      document { id docType url preview { url } about { displayName } can { read edit share } attestations { id status } }
+    ...PostFraming
+    ... on TaskBoardContent {
+      framingKind
+      framing { ...PostFraming }
+      columns { id name sortOrder }
+      tasks { ...ResponseCard }
     }
-    ... on LinkContent { link { id uri title description file { id url } } }
-    ... on GalleryContent { images { alt file { id url mime } } }
-    ... on PollContent {
-      question
+  }
+}
+
+fragment PostFraming on PostContent {
+  __typename
+  ... on DocumentContent {
+    document { id docType url preview { url } about { displayName } can { read edit share } attestations { id status } }
+  }
+  ... on LinkContent { link { id uri title description file { id url } } }
+  ... on GalleryContent { images { alt file { id url mime } } }
+  ... on PollContent {
+    question
+    status
+    deadline
+    settings
+    totalVotes
+    myVotes
+    options { id value sortOrder votes percentage mine voters { ...ActorIdentity } }
+  }
+  ... on EventContent {
+    startsAt
+    endsAt
+    startsOn
+    endsOn
+    allDay
+    timezone
+    location
+    type
+    rollUp
+    calendarLinks { provider url }
+  }
+  ... on ContributorsContent {
+    settings
+    counts { type count }
+    contributors { id }
+  }
+  ... on SpacesContent {
+    settings
+    hasHiddenSpaces
+    spaces {
+      id
+      url
+      pinned
       status
-      deadline
-      settings
-      totalVotes
-      myVotes
-      options { id value sortOrder votes percentage mine voters { ...ActorIdentity } }
+      isContentPublic
+      tags
+      membership { status }
+      about { displayName tagline description avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+        purpose: facets(namespace: "core", names: ["purpose"]) { namespace name value } }
+      leads { ...ActorIdentity }
     }
-    ... on EventContent {
-      startsAt
-      endsAt
-      startsOn
-      endsOn
-      allDay
-      timezone
-      location
-      type
-      rollUp
-      calendarLinks { provider url }
-    }
-    ... on ContributorsContent {
-      settings
-      counts { type count }
-      contributors { id }
-    }
-    ... on SpacesContent {
-      settings
-      hasHiddenSpaces
-      spaces {
-        id
-        url
-        pinned
-        status
-        isContentPublic
-        tags
-        membership { status }
-        about { displayName tagline description avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-          card: facets(namespace: "profile", names: ["card"]) { namespace name value }
-          purpose: facets(namespace: "core", names: ["purpose"]) { namespace name value } }
-        leads { ...ActorIdentity }
-      }
-    }
-    ... on FormContent { questions responseCount myResponseCount }
-    ... on FormResponseContent { answers }
-    ... on TaskBoardContent { columns { id name sortOrder } tasks { ...ResponseCard } }
+  }
+  ... on FormContent { questions responseCount myResponseCount }
+  ... on FormResponseContent { answers }
+}
+
+fragment StagePostPreview on Post {
+  ...PostCard
+  responses(first: 6, channel: ORDINARY) {
+    edges { cursor node { ...ResponseCard } }
+    totalCount
+    pageInfo { endCursor hasNextPage }
   }
 }
 

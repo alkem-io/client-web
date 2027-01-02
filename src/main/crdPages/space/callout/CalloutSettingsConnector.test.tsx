@@ -157,7 +157,7 @@ describe('CalloutSettingsConnector — save as template captures the callout', (
           description: 'About',
           tags: ['a'],
           framingCommentsEnabled: true,
-          responseType: 'post',
+          responseTypes: ['post'],
           contributionCommentsEnabled: true,
           contributionDefaults: expect.objectContaining({ defaultDisplayName: 'Reply', postDescription: 'Say it' }),
           selectionMode: 'auto',

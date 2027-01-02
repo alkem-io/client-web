@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActorSwitches } from '@/crd/forms/callout/ActorSwitches';
 import { LinksPrePopulateRows } from '@/crd/forms/callout/LinksPrePopulateRows';
@@ -8,7 +7,7 @@ import { Label } from '@/crd/primitives/label';
 import { Switch } from '@/crd/primitives/switch';
 
 export type ResponsePanelProps = {
-  type: ResponseType;
+  types: readonly Exclude<ResponseType, 'none'>[];
   allowedActors: AllowedActors;
   onAllowedActorsChange: (next: AllowedActors) => void;
   /** Posts-only contribution-level comments switch (FR-32). */
@@ -40,48 +39,33 @@ export type ResponsePanelProps = {
   disabled?: boolean;
 };
 
-/**
- * Dispatches on `type` to render the right sub-panel: Links, Posts, Memos,
- * Whiteboards, or Documents. Hidden when `type === 'none'`. Spec FR-30..FR-36.
- */
-export function ResponsePanel(props: ResponsePanelProps) {
-  const { type } = props;
-  if (type === 'none') return null;
-
-  switch (type) {
-    case 'link':
-      return <LinksPanel {...props} />;
-    case 'post':
-      return <PostsPanel {...props} />;
-    case 'memo':
-      return <SimpleContributionPanel {...props} />;
-    case 'whiteboard':
-      return <SimpleContributionPanel {...props} />;
-    case 'document':
-      // Documents are upload-only (no blank-create path) — no "Set Default Response"
-      // template concept applies, matching Links. ActorSwitches only.
-      return <SimpleContributionPanel {...props} />;
-    default:
-      return null;
-  }
-}
-
-function LinksPanel(props: ResponsePanelProps) {
-  const {
-    allowedActors,
-    onAllowedActorsChange,
-    prePopulateLinkRows,
-    onPrePopulateLinkRowsChange,
-    prePopulateLinkErrors,
-    prePopulateLinkFileUpload,
-    prePopulateLinkUploadAccept,
-    disabled,
-  } = props;
-
+export function ResponsePanel({
+  types,
+  allowedActors,
+  onAllowedActorsChange,
+  contributionCommentsEnabled,
+  onContributionCommentsEnabledChange,
+  showContributionComments = true,
+  prePopulateLinkRows,
+  onPrePopulateLinkRowsChange,
+  prePopulateLinkErrors,
+  prePopulateLinkFileUpload,
+  prePopulateLinkUploadAccept,
+  onSetDefaults,
+  disabled,
+}: ResponsePanelProps) {
+  if (types.length === 0) return null;
   return (
-    <PanelWrapper>
+    <div className="border border-border rounded-lg p-4 bg-muted/20 space-y-4">
       <ActorSwitches value={allowedActors} onChange={onAllowedActorsChange} disabled={disabled} />
-      {prePopulateLinkRows !== undefined && onPrePopulateLinkRowsChange && (
+      {types.includes('post') && showContributionComments && (
+        <PostsCommentsField
+          value={contributionCommentsEnabled}
+          onChange={onContributionCommentsEnabledChange}
+          disabled={disabled}
+        />
+      )}
+      {types.includes('link') && prePopulateLinkRows && onPrePopulateLinkRowsChange && (
         <LinksPrePopulateRows
           rows={prePopulateLinkRows}
           onChange={onPrePopulateLinkRowsChange}
@@ -91,48 +75,9 @@ function LinksPanel(props: ResponsePanelProps) {
           uploadAccept={prePopulateLinkUploadAccept}
         />
       )}
-    </PanelWrapper>
-  );
-}
-
-function PostsPanel(props: ResponsePanelProps) {
-  const {
-    allowedActors,
-    onAllowedActorsChange,
-    contributionCommentsEnabled,
-    onContributionCommentsEnabledChange,
-    showContributionComments = true,
-    onSetDefaults,
-    disabled,
-  } = props;
-
-  return (
-    <PanelWrapper>
-      <ActorSwitches value={allowedActors} onChange={onAllowedActorsChange} disabled={disabled} />
-      {showContributionComments && (
-        <PostsCommentsField
-          value={contributionCommentsEnabled}
-          onChange={onContributionCommentsEnabledChange}
-          disabled={disabled}
-        />
-      )}
       {onSetDefaults && <SetDefaultsButton onClick={onSetDefaults} disabled={disabled} />}
-    </PanelWrapper>
+    </div>
   );
-}
-
-function SimpleContributionPanel(props: ResponsePanelProps) {
-  const { allowedActors, onAllowedActorsChange, onSetDefaults, disabled } = props;
-  return (
-    <PanelWrapper>
-      <ActorSwitches value={allowedActors} onChange={onAllowedActorsChange} disabled={disabled} />
-      {onSetDefaults && <SetDefaultsButton onClick={onSetDefaults} disabled={disabled} />}
-    </PanelWrapper>
-  );
-}
-
-function PanelWrapper({ children }: { children: ReactNode }) {
-  return <div className="border border-border rounded-lg p-4 bg-muted/20 space-y-4">{children}</div>;
 }
 
 function PostsCommentsField({

@@ -2,7 +2,6 @@ import type { SubscribeToMoreOptions } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useActivityOnCollaborationSubscription } from '@/domain/collaboration/activity/useActivityLogOnCollaboration/useActivityOnCollaboration';
-import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import { useForumSubscription } from '@/main/crdPages/topLevelPages/forum/useForumSubscription';
 
 const state = vi.hoisted(() => ({ authenticated: true }));
@@ -32,15 +31,6 @@ beforeEach(() => {
   state.authenticated = true;
 });
 
-it('adds a pushed response to the space tree once, as a row of its post', () => {
-  const tree: Any = { tree: { edges: [{ cursor: 'a', node: { id: 'r1' } }], pageInfo: { hasNextPage: false } } };
-  const options = subscribed(s => useResponseCreatedSubscription(tree, d => d?.tree, s, { variables: { post: 'p' } }));
-  expect(options?.variables).toEqual({ post: 'p' });
-  expect(ids(push(options, tree, { responseCreated: { id: 'r2' } }).tree.edges)).toEqual(['r1', 'r2']);
-  expect(ids(push(options, tree, { responseCreated: { id: 'r1' } }).tree.edges)).toEqual(['r1']);
-  expect(ids(tree.tree.edges)).toEqual(['r1']);
-});
-
 it('puts a pushed activity on top of the open feed of its scope', () => {
   const feed: Any = {
     spaceActivity: { edges: [{ cursor: 'c', node: { id: 'a1' } }], pageInfo: { hasNextPage: true } },
@@ -65,10 +55,16 @@ it('merges a listed discussion and reads the forum again for a new one, whose ca
   expect(refetch).toHaveBeenCalledOnce();
 });
 
-it('does not subscribe for an anonymous viewer', () => {
+it('does not subscribe to activity for an anonymous viewer', () => {
   state.authenticated = false;
-  const tree: Any = { tree: { edges: [], pageInfo: { hasNextPage: false } } };
-  expect(subscribed(s => useResponseCreatedSubscription(tree, d => d?.tree, s, { variables: { post: 'p' } }))).toBe(
-    undefined
-  );
+  const feed: Any = { spaceActivity: { edges: [], pageInfo: { hasNextPage: false } } };
+  expect(
+    subscribed(s =>
+      useActivityOnCollaborationSubscription('s', { types: ['CALLOUT_PUBLISHED'] })(
+        feed,
+        d => d?.spaceActivity.edges,
+        s
+      )
+    )
+  ).toBeUndefined();
 });

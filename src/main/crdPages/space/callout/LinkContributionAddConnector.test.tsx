@@ -259,10 +259,9 @@ describe('LinkContributionAddConnector — creating the links', () => {
     });
 
     expect(refetchQueriesMock).toHaveBeenCalledTimes(1);
-    // The list on screen reads `SpacePostResponses` and its "Contributions (n)" count reads `PostDetail`: without
-    // them a new link stays invisible until a reload.
+    // The stage feed also owns an inline preview. Refresh it once after the batch settles.
     expect(refetchQueriesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail'] })
+      expect.objectContaining({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'] })
     );
     expect(order).toEqual(['created', 'created', 'created', 'created', 'refresh', 'close', 'created-callback']);
   });

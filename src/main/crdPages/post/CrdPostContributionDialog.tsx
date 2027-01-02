@@ -200,7 +200,9 @@ export function CrdPostContributionDialog({
   // own posts from the page's space tree, in their designed order.
   const { tree: siblingTree } = useSpaceTree(mode === 'edit' && open && canMove ? calloutsSetId : undefined);
   const siblingCallouts = post
-    ? treePosts(siblingTree).filter(sibling => sibling.responseKind === post.contentKind)
+    ? treePosts(siblingTree).filter(sibling =>
+        sibling.allowedResponseTypes.includes(post.contentKind === 'text' ? 'post' : post.contentKind)
+      )
     : [];
   const [targetCalloutId, setTargetCalloutId] = useState<string>(calloutId);
   // Mutable baseline for move detection. After a successful move, the prop
@@ -311,7 +313,11 @@ export function CrdPostContributionDialog({
               // Present only for a Tasks board: the column (stage) the task starts
               // in; the server defaults to the first column when omitted.
               stage: board?.columns.find(column => column.name === taskColumn)?.id,
-              blueprint: responseBlueprint(callout?.responseKind ?? '', values.displayName.trim(), values.description),
+              blueprint: responseBlueprint(
+                board && callout?.allowedResponseTypes.includes('task') ? 'task' : 'text',
+                values.displayName.trim(),
+                values.description
+              ),
               // Explicit on every create — omission means "notify" server-side, so the
               // off-by-default switch state must always be sent (FR-005).
               notify: notifyMembers,

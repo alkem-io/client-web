@@ -112,8 +112,7 @@ vi.mock('./TaskBoardConnector', () => ({
 vi.mock('./TaskBoardManageColumnsButton', () => ({ TaskBoardManageColumnsButton: () => null }));
 
 vi.mock('../dataMappers/calloutDataMapper', () => ({
-  responseContributionType: () => CalloutContributionType.Post,
-  getCalloutContributionType: () => CalloutContributionType.Post,
+  ordinaryContributionTypes: () => [CalloutContributionType.Post],
   mapCalloutDetailsToDialogData: () => ({
     id: 'callout-1',
     title: 'Sprint planning',

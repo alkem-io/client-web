@@ -311,7 +311,7 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     await waitFor(() => expect(desktopSidebar?.subspaces).toHaveLength(1));
     expect(sent.map(shape)).toEqual([
       ['NativeRouteResolution', 'withSpacePage'],
-      ['SpaceStageFeed', 'withNavigation'],
+      ['SpaceStageFeed', 'withCards', 'withNavigation'],
     ]);
     expect(sent[1].variables).toMatchObject({ space: 'l1', treeFirst: 500, phaseMetadata: true });
 
@@ -328,21 +328,24 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent.map(shape)).toEqual([
       ['NativeRouteResolution', 'withSpacePage'],
-      ['SpaceStageFeed', 'withNavigation'],
+      ['SpaceStageFeed', 'withCards', 'withNavigation'],
     ]);
 
     fireEvent.click(screen.getByText('phase b'));
     await settle();
     expect(sent).toHaveLength(3);
     expect(sent[2].operationName).toBe('SpaceStageFeed');
-    expect(sent[2].variables.stage).toBe('stage-b');
+    expect(sent[2].variables).toMatchObject({ stage: 'stage-b', withCards: true });
   });
 
   test('a cold phase URL with no navigation widget fetches the selected phase beside its route document', async () => {
     sidebar = [];
     const sent = setup(`${PATH}?phase=stage-a`);
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution', 'withSpacePage'], ['SpaceStageFeed']]);
+    expect(sent.map(shape)).toEqual([
+      ['NativeRouteResolution', 'withSpacePage'],
+      ['SpaceStageFeed', 'withCards'],
+    ]);
   });
 
   test('without the create verdict one readable child shows the links widget without Create', async () => {
@@ -380,7 +383,7 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     await settle();
     expect(sent.map(shape)).toEqual([
       ['NativeRouteResolution', 'withSpacePage'],
-      ['SpaceStageFeed', 'withNavigation'],
+      ['SpaceStageFeed', 'withCards', 'withNavigation'],
       ['SpaceNavigation'],
     ]);
   });

@@ -4,7 +4,6 @@ import {
   CalloutFramingType,
   CalloutSelectionMode,
   CalloutVisibility,
-  type CreateCalloutTaskBoardInput,
   PollResultsDetail,
   PollResultsVisibility,
 } from '@/core/apollo/generated/graphql-schema';
@@ -14,12 +13,11 @@ import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model
 import { mapFormValuesToCreateInput } from '@/main/crdPages/space/callout/calloutFormDefinitionMapper';
 import { contributorCollectionToServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { cardVariantToServer } from '@/main/crdPages/space/callout/spaceCollectionCardVariant';
-import {
-  type AllowedActors,
-  type CalloutFormValues,
-  type FramingChip,
-  framingExcludesResponses,
-  type ResponseType,
+import type {
+  AllowedActors,
+  CalloutFormValues,
+  FramingChip,
+  ResponseType,
 } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 
 /**
@@ -116,12 +114,6 @@ export type CalloutCreationInput = Omit<CalloutCreationType, 'framing'> & {
   framing: CalloutCreationType['framing'] & {
     memo?: MemoFieldSubmittedValues;
   };
-  /**
-   * When present, creates this callout as a Tasks board. The domain
-   * `CalloutCreationType` omits this additive field, so it lives on the local
-   * extension; the server input (`CreateCalloutOnCalloutsSetInput`) accepts it.
-   */
-  taskBoard?: CreateCalloutTaskBoardInput;
 };
 
 export type MapFormResult = {
@@ -144,17 +136,14 @@ export type MapFormResult = {
  */
 export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options: MapFormOptions): MapFormResult => {
   const framingType = framingChipToServer(values.framingChip);
-  // A Tasks board is a POST-only callout regardless of the picked response chip —
-  // the server requires `allowedTypes == [POST]` alongside `taskBoard`.
-  // A framing that collects its own responses (a Form) takes neither, whatever
-  // the response zone still holds — the selection has nowhere to go.
-  const responsesExcluded = framingExcludesResponses(values.framingChip);
-  const taskBoard = values.taskBoard && !responsesExcluded;
-  const chosenResponseType = responsesExcluded ? 'none' : values.responseType;
-  const responseType = taskBoard ? CalloutContributionType.Post : responseTypeToServer(chosenResponseType);
-  // `values.tags` is already `string[]` from `TagsInput`. Dedup defensively.
+  const taskBoard = values.taskBoard;
+  const chosenTypes = taskBoard ? (['post'] as const) : values.responseTypes;
+  const allowedTypes = chosenTypes.flatMap(type => {
+    const mapped = responseTypeToServer(type);
+    return mapped ? [mapped] : [];
+  });
   const tagsArray = Array.from(new Set(values.tags.map(t => t.trim()).filter(Boolean)));
-  const hasResponseType = responseType !== undefined;
+  const hasResponseType = allowedTypes.length > 0;
 
   const referencesData = values.referenceRows
     .filter(row => row.name.trim() && row.uri.trim())
@@ -172,9 +161,11 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   const contributionSettings = hasResponseType
     ? {
         enabled: allowedActorsToServer(values.allowedActors) !== CalloutAllowedActors.None,
-        allowedTypes: [responseType],
+        allowedTypes,
+        ...(allowedTypes.includes(CalloutContributionType.CollaboraDocument) &&
+          values.allowedDocumentTypes && { allowedDocumentTypes: values.allowedDocumentTypes }),
         canAddContributions: allowedActorsToServer(values.allowedActors),
-        commentsEnabled: chosenResponseType === 'post' ? values.contributionCommentsEnabled : true,
+        commentsEnabled: chosenTypes.includes('post') ? values.contributionCommentsEnabled : true,
       }
     : {
         enabled: true,
@@ -238,21 +229,30 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   // otherwise send an empty input so the server seeds the default columns.
   if (taskBoard) {
     const columns = values.taskBoardColumns.map(column => column.trim()).filter(Boolean);
-    callout.taskBoard = columns.length > 0 ? { columns } : {};
+    callout.taskBoard = {
+      ...(columns.length > 0 && { columns }),
+      ...(values.taskBoardCardType && { cardType: values.taskBoardCardType }),
+    };
   }
 
   // Contribution defaults carry Markdown or a source whiteboard id only. The server owns the
   // canonical whiteboard snapshot and media re-home; Yjs bytes never cross this mutation.
   if (hasResponseType) {
     const defaults = values.contributionDefaults;
-    const isPostOrMemoResponse = chosenResponseType === 'post' || chosenResponseType === 'memo';
+    const isPostOrMemoResponse =
+      values.responseTypes.includes('post') || values.responseTypes.includes('memo') || taskBoard;
     const defaultDisplayName = defaults.defaultDisplayName.trim() || undefined;
     const postDescription = isPostOrMemoResponse ? defaults.postDescription.trim() || undefined : undefined;
-    const draftWhiteboardID = chosenResponseType === 'whiteboard' ? defaults.whiteboardDraft?.whiteboardID : undefined;
+    const draftWhiteboardID =
+      values.responseTypes.includes('whiteboard') && !taskBoard ? defaults.whiteboardDraft?.whiteboardID : undefined;
     const sourceWhiteboardID =
-      chosenResponseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceWhiteboardId : undefined;
+      values.responseTypes.includes('whiteboard') && !taskBoard && !draftWhiteboardID
+        ? defaults.sourceWhiteboardId
+        : undefined;
     const sourceCalloutID =
-      chosenResponseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceCalloutId : undefined;
+      values.responseTypes.includes('whiteboard') && !taskBoard && !draftWhiteboardID
+        ? defaults.sourceCalloutId
+        : undefined;
     if (defaultDisplayName || postDescription || draftWhiteboardID || sourceWhiteboardID || sourceCalloutID) {
       callout.contributionDefaults = {
         defaultDisplayName,
@@ -265,7 +265,7 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   }
 
   // Pre-populate link contributions (spec D19, US8) — create mode only.
-  if (chosenResponseType === 'link') {
+  if (!taskBoard && values.responseTypes.includes('link')) {
     const rows = values.prePopulateLinkRows
       .filter(r => r.url.trim() && r.title.trim())
       .map(r => ({

@@ -248,6 +248,16 @@ export const MembershipRequestRowFragmentDoc = gql`
   }
 }
     `;
+export const FormBodySummaryFragmentDoc = gql`
+    fragment FormBodySummary on PostContent {
+  __typename
+  ... on FormContent {
+    questions
+    responseCount
+    myResponseCount
+  }
+}
+    `;
 export const OrganizationProfileSpaceFragmentDoc = gql`
     fragment OrganizationProfileSpace on Space {
   id
@@ -556,6 +566,41 @@ export const ActorIdentityFragmentDoc = gql`
   }
 }
     `;
+export const ContributorCardFragmentDoc = gql`
+    fragment ContributorCard on Actor {
+  ...ActorIdentity
+  about {
+    tagline
+    location
+  }
+  ... on User {
+    skills
+    keywords
+  }
+  ... on Organization {
+    tags
+    capabilities
+    associateCount
+    website
+  }
+  ... on Agent {
+    keywords
+  }
+}
+    ${ActorIdentityFragmentDoc}`;
+export const ContributorFrameCardsFragmentDoc = gql`
+    fragment ContributorFrameCards on PostContent {
+  ... on ContributorsContent {
+    contributorDetails(actorType: $actorType) {
+      actor {
+        ...ContributorCard
+      }
+      roleLabel
+      joinedDate
+    }
+  }
+}
+    ${ContributorCardFragmentDoc}`;
 export const SpaceVirtualContributorWindowFragmentDoc = gql`
     fragment SpaceVirtualContributorWindow on MemberConnection {
   edges {
@@ -717,25 +762,142 @@ export const SpacePageRootsFragmentDoc = gql`
   }
 }
     ${SpaceDocumentFragmentDoc}`;
-export const ContributorCardFragmentDoc = gql`
-    fragment ContributorCard on Actor {
-  ...ActorIdentity
-  about {
-    tagline
+export const PostFramingFragmentDoc = gql`
+    fragment PostFraming on PostContent {
+  __typename
+  ... on DocumentContent {
+    document {
+      id
+      docType
+      url
+      preview {
+        url
+      }
+      about {
+        displayName
+      }
+      can {
+        read
+        edit
+        share
+      }
+      attestations {
+        id
+        status
+      }
+    }
+  }
+  ... on LinkContent {
+    link {
+      id
+      uri
+      title
+      description
+      file {
+        id
+        url
+      }
+    }
+  }
+  ... on GalleryContent {
+    images {
+      alt
+      file {
+        id
+        url
+        mime
+      }
+    }
+  }
+  ... on PollContent {
+    question
+    status
+    deadline
+    settings
+    totalVotes
+    myVotes
+    options {
+      id
+      value
+      sortOrder
+      votes
+      percentage
+      mine
+      voters {
+        ...ActorIdentity
+      }
+    }
+  }
+  ... on EventContent {
+    startsAt
+    endsAt
+    startsOn
+    endsOn
+    allDay
+    timezone
     location
+    type
+    rollUp
+    calendarLinks {
+      provider
+      url
+    }
   }
-  ... on User {
-    skills
-    keywords
+  ... on ContributorsContent {
+    settings
+    counts {
+      type
+      count
+    }
+    contributors {
+      id
+    }
   }
-  ... on Organization {
-    tags
-    capabilities
-    associateCount
-    website
+  ... on SpacesContent {
+    settings
+    hasHiddenSpaces
+    spaces {
+      id
+      url
+      pinned
+      status
+      isContentPublic
+      tags
+      membership {
+        status
+      }
+      about {
+        displayName
+        tagline
+        description
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
+        }
+        purpose: facets(namespace: "core", names: ["purpose"]) {
+          namespace
+          name
+          value
+        }
+      }
+      leads {
+        ...ActorIdentity
+      }
+    }
   }
-  ... on Agent {
-    keywords
+  ... on FormContent {
+    questions
+    responseCount
+    myResponseCount
+  }
+  ... on FormResponseContent {
+    answers
   }
 }
     ${ActorIdentityFragmentDoc}`;
@@ -828,9 +990,10 @@ export const PostBodyFragmentDoc = gql`
   tags
   commentsEnabled
   responseKind
+  allowedResponseTypes
   responsePolicy
   responseDefaults
-  responseCount
+  responseCount(channel: ORDINARY)
   stage {
     id
   }
@@ -882,142 +1045,12 @@ export const PostBodyFragmentDoc = gql`
     manageColumns
   }
   content {
-    __typename
-    ... on DocumentContent {
-      document {
-        id
-        docType
-        url
-        preview {
-          url
-        }
-        about {
-          displayName
-        }
-        can {
-          read
-          edit
-          share
-        }
-        attestations {
-          id
-          status
-        }
-      }
-    }
-    ... on LinkContent {
-      link {
-        id
-        uri
-        title
-        description
-        file {
-          id
-          url
-        }
-      }
-    }
-    ... on GalleryContent {
-      images {
-        alt
-        file {
-          id
-          url
-          mime
-        }
-      }
-    }
-    ... on PollContent {
-      question
-      status
-      deadline
-      settings
-      totalVotes
-      myVotes
-      options {
-        id
-        value
-        sortOrder
-        votes
-        percentage
-        mine
-        voters {
-          ...ActorIdentity
-        }
-      }
-    }
-    ... on EventContent {
-      startsAt
-      endsAt
-      startsOn
-      endsOn
-      allDay
-      timezone
-      location
-      type
-      rollUp
-      calendarLinks {
-        provider
-        url
-      }
-    }
-    ... on ContributorsContent {
-      settings
-      counts {
-        type
-        count
-      }
-      contributors {
-        id
-      }
-    }
-    ... on SpacesContent {
-      settings
-      hasHiddenSpaces
-      spaces {
-        id
-        url
-        pinned
-        status
-        isContentPublic
-        tags
-        membership {
-          status
-        }
-        about {
-          displayName
-          tagline
-          description
-          avatar: facets(namespace: "profile", names: ["avatar"]) {
-            namespace
-            name
-            value
-          }
-          card: facets(namespace: "profile", names: ["card"]) {
-            namespace
-            name
-            value
-          }
-          purpose: facets(namespace: "core", names: ["purpose"]) {
-            namespace
-            name
-            value
-          }
-        }
-        leads {
-          ...ActorIdentity
-        }
-      }
-    }
-    ... on FormContent {
-      questions
-      responseCount
-      myResponseCount
-    }
-    ... on FormResponseContent {
-      answers
-    }
+    ...PostFraming
     ... on TaskBoardContent {
+      framingKind
+      framing {
+        ...PostFraming
+      }
       columns {
         id
         name
@@ -1030,6 +1063,7 @@ export const PostBodyFragmentDoc = gql`
   }
 }
     ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 export const PostCardFragmentDoc = gql`
     fragment PostCard on Post {
@@ -1039,6 +1073,25 @@ export const PostCardFragmentDoc = gql`
   }
 }
     ${PostBodyFragmentDoc}`;
+export const StagePostPreviewFragmentDoc = gql`
+    fragment StagePostPreview on Post {
+  ...PostCard
+  responses(first: 6, channel: ORDINARY) {
+    edges {
+      cursor
+      node {
+        ...ResponseCard
+      }
+    }
+    totalCount
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    ${PostCardFragmentDoc}
+${ResponseCardFragmentDoc}`;
 export const PostDetailFragmentDoc = gql`
     fragment PostDetail on Post {
   ...PostBody
@@ -1284,6 +1337,23 @@ export const MemoSignedCopyFragmentDoc = gql`
   }
 }
     `;
+export const EditableFramingSelectionFragmentDoc = gql`
+    fragment EditableFramingSelection on PostContent {
+  __typename
+  ... on ContributorsContent {
+    selectedIds
+    contributors {
+      id
+    }
+  }
+  ... on SpacesContent {
+    selectedIds
+    spaces {
+      id
+    }
+  }
+}
+    `;
 export const SettingsPostTemplateCardFragmentDoc = gql`
     fragment SettingsPostTemplateCard on Template {
   id
@@ -1297,6 +1367,46 @@ export const SettingsPostTemplateCardFragmentDoc = gql`
       namespace
       name
       value
+    }
+  }
+}
+    `;
+export const TemplateFramingPreviewFragmentDoc = gql`
+    fragment TemplateFramingPreview on PostContent {
+  __typename
+  ... on DocumentContent {
+    document {
+      id
+      docType
+      about {
+        displayName
+      }
+      preview {
+        url
+      }
+    }
+  }
+  ... on LinkContent {
+    link {
+      id
+      uri
+      title
+    }
+  }
+  ... on GalleryContent {
+    images {
+      alt
+      file {
+        url
+      }
+    }
+  }
+  ... on PollContent {
+    question
+    options {
+      id
+      value
+      sortOrder
     }
   }
 }
@@ -2750,16 +2860,16 @@ export const CalloutFormSummaryDocument = gql`
       moderateResponses
     }
     content {
-      __typename
-      ... on FormContent {
-        questions
-        responseCount
-        myResponseCount
+      ...FormBodySummary
+      ... on TaskBoardContent {
+        framing {
+          ...FormBodySummary
+        }
       }
     }
   }
 }
-    `;
+    ${FormBodySummaryFragmentDoc}`;
 
 /**
  * __useCalloutFormSummaryQuery__
@@ -2842,7 +2952,7 @@ export const CalloutFormResponsePageDocument = gql`
     query CalloutFormResponsePage($id: UUID!, $first: Int!, $after: String) {
   post(id: $id) {
     id
-    responses(first: $first, after: $after, order: NEWEST) {
+    responses(first: $first, after: $after, order: NEWEST, channel: SUBMISSIONS) {
       edges {
         node {
           id
@@ -3228,6 +3338,7 @@ export const ResponseCreatedDocument = gql`
     ${PostCardFragmentDoc}
 ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 
 /**
@@ -3666,6 +3777,7 @@ export const PollVoteDocument = gql`
 }
     ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 export type PollVoteMutationFn = Apollo.MutationFunction<
   SchemaTypes.PollVoteMutation,
@@ -3713,6 +3825,7 @@ export const PollAddOptionDocument = gql`
 }
     ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 export type PollAddOptionMutationFn = Apollo.MutationFunction<
   SchemaTypes.PollAddOptionMutation,
@@ -3763,6 +3876,7 @@ export const PollUpdateOptionsDocument = gql`
 }
     ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 export type PollUpdateOptionsMutationFn = Apollo.MutationFunction<
   SchemaTypes.PollUpdateOptionsMutation,
@@ -3813,6 +3927,7 @@ export const PollPostChangedDocument = gql`
 }
     ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 
 /**
@@ -3857,6 +3972,7 @@ export const PostDetailDocument = gql`
     ${PostDetailFragmentDoc}
 ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 
 /**
@@ -13314,6 +13430,7 @@ ${ActorIdentityFragmentDoc}
 ${CalendarSpaceCanFragmentDoc}
 ${PostDetailFragmentDoc}
 ${PostBodyFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 
 /**
@@ -13493,7 +13610,7 @@ export function refetchSpaceViewerStandingQuery(variables: SchemaTypes.SpaceView
   return { query: SpaceViewerStandingDocument, variables: variables };
 }
 export const SpaceStageFeedDocument = gql`
-    query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
+    query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withCards: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(
     space: $space
     stage: $stage
@@ -13510,13 +13627,15 @@ export const SpaceStageFeedDocument = gql`
       node {
         id
         sortOrder
+        ...StagePostPreview @include(if: $withCards)
         ... @include(if: $phaseMetadata) {
           url
           status
           contentKind
           responseKind
+          allowedResponseTypes
           responsePolicy
-          responseCount
+          responseCount(channel: ORDINARY)
           commentsEnabled
           tags
           about {
@@ -13558,10 +13677,15 @@ export const SpaceStageFeedDocument = gql`
     ...SpaceNavigationRows
   }
 }
-    ${NativeCalendarWindowFragmentDoc}
+    ${StagePostPreviewFragmentDoc}
+${PostCardFragmentDoc}
+${PostBodyFragmentDoc}
+${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
+${ResponseCardFragmentDoc}
+${NativeCalendarWindowFragmentDoc}
 ${NativeCalendarEventFragmentDoc}
 ${SpaceVirtualContributorWindowFragmentDoc}
-${ActorIdentityFragmentDoc}
 ${SpaceNavigationRowsFragmentDoc}
 ${NativeSubspaceCardFragmentDoc}
 ${NativeSpaceCardFragmentDoc}`;
@@ -13583,6 +13707,7 @@ ${NativeSpaceCardFragmentDoc}`;
  *      first: // value for 'first'
  *      after: // value for 'after'
  *      phaseMetadata: // value for 'phaseMetadata'
+ *      withCards: // value for 'withCards'
  *      withTags: // value for 'withTags'
  *      withNavigation: // value for 'withNavigation'
  *      treeFirst: // value for 'treeFirst'
@@ -13736,10 +13861,16 @@ export function refetchSpaceNavigationQuery(variables: SchemaTypes.SpaceNavigati
   return { query: SpaceNavigationDocument, variables: variables };
 }
 export const SpacePostResponsesDocument = gql`
-    query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL) {
+    query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL, $channel: PostResponseChannel! = ORDINARY) {
   post(id: $post) {
     id
-    responses(first: $first, after: $after, mine: $mine, order: $order) {
+    responses(
+      first: $first
+      after: $after
+      mine: $mine
+      order: $order
+      channel: $channel
+    ) {
       edges {
         cursor
         node {
@@ -13757,6 +13888,7 @@ export const SpacePostResponsesDocument = gql`
     ${PostCardFragmentDoc}
 ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}`;
 
 /**
@@ -13776,6 +13908,7 @@ ${ResponseCardFragmentDoc}`;
  *      after: // value for 'after'
  *      mine: // value for 'mine'
  *      order: // value for 'order'
+ *      channel: // value for 'channel'
  *   },
  * });
  */
@@ -13845,19 +13978,17 @@ export const SpaceContributorCardsDocument = gql`
   post(id: $post) {
     id
     content {
-      ... on ContributorsContent {
-        contributorDetails(actorType: $actorType) {
-          actor {
-            ...ContributorCard
-          }
-          roleLabel
-          joinedDate
+      ...ContributorFrameCards
+      ... on TaskBoardContent {
+        framing {
+          ...ContributorFrameCards
         }
       }
     }
   }
 }
-    ${ContributorCardFragmentDoc}
+    ${ContributorFrameCardsFragmentDoc}
+${ContributorCardFragmentDoc}
 ${ActorIdentityFragmentDoc}`;
 
 /**
@@ -13985,6 +14116,7 @@ export const SpaceTreeDocument = gql`
     ${PostCardFragmentDoc}
 ${PostBodyFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${PostFramingFragmentDoc}
 ${ResponseCardFragmentDoc}
 ${NativeSubspaceCardFragmentDoc}
 ${NativeSpaceCardFragmentDoc}`;
@@ -18278,22 +18410,16 @@ export const CalloutEditableSelectionDocument = gql`
   post(id: $id) {
     id
     content {
-      ... on ContributorsContent {
-        selectedIds
-        contributors {
-          id
-        }
-      }
-      ... on SpacesContent {
-        selectedIds
-        spaces {
-          id
+      ...EditableFramingSelection
+      ... on TaskBoardContent {
+        framing {
+          ...EditableFramingSelection
         }
       }
     }
   }
 }
-    `;
+    ${EditableFramingSelectionFragmentDoc}`;
 
 /**
  * __useCalloutEditableSelectionQuery__
@@ -19810,44 +19936,16 @@ export const SettingsPostTemplateContentDocument = gql`
                 description
                 sortOrder
               }
-              responseKind
+              allowedResponseTypes
               responsePolicy
               responseDefaults
               commentsEnabled
               content {
-                ... on DocumentContent {
-                  document {
-                    id
-                    docType
-                    about {
-                      displayName
-                    }
-                    preview {
-                      url
-                    }
-                  }
-                }
-                ... on LinkContent {
-                  link {
-                    id
-                    uri
-                    title
-                  }
-                }
-                ... on GalleryContent {
-                  images {
-                    alt
-                    file {
-                      url
-                    }
-                  }
-                }
-                ... on PollContent {
-                  question
-                  options {
-                    id
-                    value
-                    sortOrder
+                ...TemplateFramingPreview
+                ... on TaskBoardContent {
+                  framingKind
+                  framing {
+                    ...TemplateFramingPreview
                   }
                 }
               }
@@ -19866,7 +19964,7 @@ export const SettingsPostTemplateContentDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateFramingPreviewFragmentDoc}`;
 
 /**
  * __useSettingsPostTemplateContentQuery__
@@ -20191,10 +20289,23 @@ export const SettingsSaveAsSourceDocument = gql`
             name
           }
           content {
+            __typename
             ... on DocumentContent {
               document {
                 id
                 docType
+              }
+            }
+            ... on TaskBoardContent {
+              framingKind
+              framing {
+                __typename
+                ... on DocumentContent {
+                  document {
+                    id
+                    docType
+                  }
+                }
               }
             }
           }

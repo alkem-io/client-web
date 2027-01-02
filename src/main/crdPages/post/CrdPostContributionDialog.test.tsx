@@ -162,7 +162,13 @@ const nativePost = ({ links = [] as Link[], tags = [] as string[], canMove = fal
   can: { delete: canDelete, move: canMove },
 });
 
-const textCallout = { id: 'callout-1', contentKind: 'text', responseKind: 'text', content: null };
+const textCallout = {
+  id: 'callout-1',
+  contentKind: 'text',
+  responseKind: 'text',
+  allowedResponseTypes: ['post'],
+  content: null,
+};
 
 const treeRow = (id: string, displayName: string, sortOrder: number, responseKind: string | null) => ({
   node: {
@@ -172,6 +178,7 @@ const treeRow = (id: string, displayName: string, sortOrder: number, responseKin
     parentPost: null,
     sortOrder,
     responseKind,
+    allowedResponseTypes: responseKind ? [responseKind === 'text' ? 'post' : responseKind] : [],
     about: { displayName },
   },
 });
@@ -382,8 +389,11 @@ describe('CrdPostContributionDialog — native create (createPost)', () => {
       id: 'board-1',
       contentKind: 'task_board',
       responseKind: 'task',
+      allowedResponseTypes: ['task'],
       content: {
         __typename: 'TaskBoardContent',
+        framingKind: 'text',
+        framing: null,
         columns: [
           { id: 'column-todo', name: 'To Do', sortOrder: 0 },
           { id: 'column-doing', name: 'In Progress', sortOrder: 1 },

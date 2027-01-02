@@ -82,7 +82,7 @@ describe('CalloutTemplateForm', () => {
               title: 'Template',
               description: '',
               framingChip: 'none',
-              responseType: 'whiteboard',
+              responseTypes: ['whiteboard'],
               contributionDefaults: {},
               contributorCollection: {},
               referenceRows: [],
@@ -114,7 +114,7 @@ describe('CalloutTemplateForm', () => {
               description: '',
               framingChip: 'spaces',
               cardVariant: 'compact',
-              responseType: 'none',
+              responseTypes: [],
               contributionDefaults: {},
               contributorCollection: {},
               referenceRows: [],
@@ -141,7 +141,7 @@ describe('CalloutTemplateForm', () => {
         title: 'Sign-up',
         description: '',
         framingChip: 'form',
-        responseType: 'none',
+        responseTypes: [],
         contributionDefaults: {},
         contributorCollection: {},
         referenceRows: [],
@@ -155,12 +155,12 @@ describe('CalloutTemplateForm', () => {
       setField,
     }) as never;
 
-  it('offers the Poll and Form framings, and the Form kind stays fixed once the template exists', () => {
+  it('offers Poll and Form framing replacements on a reusable definition', () => {
     render(<CalloutTemplateForm editMode={true} form={formTemplate()} />);
 
     expect(captured.chipStrip?.allowedChips).toEqual(expect.arrayContaining(['poll', 'form']));
-    expect(captured.chipStrip?.fixedKindChips).toEqual(['form']);
-    expect(captured.chipStrip?.editMode).toBe(true);
+    expect(captured.chipStrip?.fixedKindChips).toBeUndefined();
+    expect(captured.chipStrip?.editMode).toBeUndefined();
   });
 
   it('binds the Form builder to the form values, with errors and no response-aware edit context', () => {

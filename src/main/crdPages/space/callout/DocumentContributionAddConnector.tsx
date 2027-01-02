@@ -187,7 +187,7 @@ export function DocumentContributionAddConnector({
 
   // The documents exist; a failed tree reload only delays seeing them.
   const reloadTree = () =>
-    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
+    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'] }).catch(() => undefined);
 
   const createResponseDocument = async (displayName: string, document: DocType | { adopt: string }) => {
     const { data } = await createResponse({

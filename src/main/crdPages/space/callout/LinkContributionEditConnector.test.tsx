@@ -6,6 +6,11 @@ import { LinkContributionEditConnector } from './LinkContributionEditConnector';
 
 const updatePostMock = vi.hoisted(() => vi.fn());
 const uploadFileMock = vi.hoisted(() => vi.fn());
+const refetchQueries = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => ({ refetchQueries }),
+}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useCalloutDeletePostMutation: () => [vi.fn()],
@@ -93,7 +98,8 @@ describe('LinkContributionEditConnector — the client deletes no upload', () =>
     const user = userEvent.setup();
     uploadFileMock.mockResolvedValue(uploadGrant);
     updatePostMock.mockResolvedValue({});
-    renderConnector();
+    refetchQueries.mockRejectedValueOnce(new Error('stage feed unavailable'));
+    const { onClose } = renderConnector();
 
     await replaceFile();
     await waitFor(() => expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('/api/files/doc-1'));
@@ -108,6 +114,7 @@ describe('LinkContributionEditConnector — the client deletes no upload', () =>
       },
     });
     expect(deleteDocumentMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   test("a refused upload shows the server's reason once and keeps the link", async () => {

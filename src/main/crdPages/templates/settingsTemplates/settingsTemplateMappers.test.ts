@@ -19,7 +19,7 @@ const body = (overrides: Partial<PostTemplateBody> = {}): PostTemplateBody => ({
   about: { __typename: 'About', displayName: 'Ideas', description: 'Share **ideas**' },
   contentKind: 'text',
   links: [],
-  responseKind: null,
+  allowedResponseTypes: [],
   responsePolicy: {},
   responseDefaults: null,
   commentsEnabled: true,
@@ -103,7 +103,7 @@ describe('mapPostTemplateContent', () => {
   it('maps a text post with post responses, its links and its response defaults', () => {
     const content = mapPostTemplateContent({
       body: body({
-        responseKind: 'text',
+        allowedResponseTypes: ['post'],
         responseDefaults: { display_name: 'New idea', description: 'Describe it' },
         commentsEnabled: false,
         links: [
@@ -142,8 +142,7 @@ describe('mapPostTemplateContent', () => {
     const content = mapPostTemplateContent({
       body: body({
         contentKind: 'document',
-        responseKind: 'document',
-        responsePolicy: { accept_new: true, allowed_document_types: ['excalidraw'] },
+        allowedResponseTypes: ['whiteboard'],
         content: {
           __typename: 'DocumentContent',
           document: {
@@ -183,8 +182,7 @@ describe('mapPostTemplateContent', () => {
         body: body({
           contentKind: 'document',
           content: doc('RICHTEXT'),
-          responseKind: 'document',
-          responsePolicy: { allowed_document_types: ['richtext'] },
+          allowedResponseTypes: ['memo'],
         }),
         documents: [],
         memoMarkdown: '# Memo',
@@ -200,7 +198,7 @@ describe('mapPostTemplateContent', () => {
       mapPostTemplateContent({
         body: body({
           contentKind: 'cta',
-          responseKind: 'link',
+          allowedResponseTypes: ['link'],
           content: { __typename: 'LinkContent', link: { id: 'l', uri: 'https://x', title: null } },
         }),
         documents: [],
@@ -254,8 +252,7 @@ describe('mapPostTemplateContent', () => {
             },
           ],
         },
-        responseKind: 'document',
-        responsePolicy: { allowed_document_types: ['office_text'] },
+        allowedResponseTypes: ['link', 'collabora_document', 'post', 'link'],
       }),
       documents: [],
     });
@@ -268,7 +265,7 @@ describe('mapPostTemplateContent', () => {
       ],
     });
     expect(content.defaultPostDescription).toBeUndefined();
-    expect(content.allowedContributionTypes).toEqual([]);
+    expect(content.allowedContributionTypes).toEqual(['link', 'document', 'post']);
   });
 
   it('fails loudly on a form without its declared questions', () => {

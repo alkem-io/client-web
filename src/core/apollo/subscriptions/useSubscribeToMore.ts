@@ -12,20 +12,19 @@ export interface Options<TVariables> {
   variables?: TVariables;
 }
 
+export function useSubscriptionsEnabled() {
+  const { isFeatureEnabled } = useConfig();
+  const { isAuthenticated } = useCurrentUserContext();
+  return isFeatureEnabled(PlatformFeatureFlagName.Subscriptions) && isAuthenticated;
+}
+
 const useSubscribeToMore = <QueryData, SubscriptionData, SubscriptionVariables extends OperationVariables>(
   subscribeToMore: SubscribeToMoreFunction<QueryData, SubscriptionVariables>,
   options: SubscribeToMoreOptions<QueryData, SubscriptionVariables, SubscriptionData> & Options<SubscriptionVariables>
 ) => {
   const handleError = useRef(useApolloErrorHandler()).current;
-  const { isFeatureEnabled } = useConfig();
-
-  const areSubscriptionsEnabled = isFeatureEnabled(PlatformFeatureFlagName.Subscriptions);
-
-  const { isAuthenticated } = useCurrentUserContext();
-
   const { skip = false, ...subscribeToMoreOptions } = options;
-
-  const isEnabled = areSubscriptionsEnabled && isAuthenticated && !skip;
+  const isEnabled = useSubscriptionsEnabled() && !skip;
 
   const getDepsValueFromObjectOptions = getDepsValueFromObject(subscribeToMoreOptions.variables || {});
 

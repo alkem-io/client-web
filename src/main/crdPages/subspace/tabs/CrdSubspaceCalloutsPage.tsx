@@ -22,7 +22,15 @@ export default function CrdSubspaceCalloutsPage() {
   const feedLayout = useFlowStateLayout(subspaceId, activePhaseId);
 
   // The active phase's feed, which the layout's page request loads (021 FR-005).
-  const standaloneFeed = useSpaceFeed(!pageFeed && activePhase ? subspaceId : undefined, activePhase?.id, true);
+  const standaloneFeed = useSpaceFeed(
+    !pageFeed && activePhase ? subspaceId : undefined,
+    activePhase?.id,
+    true,
+    false,
+    false,
+    undefined,
+    true
+  );
   const feed = pageFeed ?? standaloneFeed;
   // Add Post moved to the sidebar — the layout owns the button and its dialog
   // (gated on the calloutsSet's CreateCallout privilege, same as the L0 tabs).

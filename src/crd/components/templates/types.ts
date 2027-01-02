@@ -20,7 +20,7 @@ import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 /** String-union template type used everywhere in CRD (NOT the GraphQL `TemplateType` enum). */
 export type TemplateType = 'space' | 'callout' | 'whiteboard' | 'post' | 'communityGuidelines' | 'classification';
 
-type ContributionType = 'post' | 'whiteboard' | 'link' | 'memo';
+type ContributionType = 'post' | 'whiteboard' | 'link' | 'memo' | 'document';
 
 /** Order in which sections render in the manager view (fixed). */
 export const TEMPLATE_TYPE_ORDER: readonly TemplateType[] = [

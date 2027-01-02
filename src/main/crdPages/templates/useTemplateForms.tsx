@@ -477,6 +477,7 @@ export function useTemplateForms({
     body,
     _tagsetId
   ) => {
+    committedCallout.current = undefined;
     setIntent('edit');
     setEditTemplateId(templateId);
     setEditCalloutId(calloutId);
@@ -698,7 +699,10 @@ export function useTemplateForms({
     });
     const omissions = data?.updateTemplate.omissions ?? [];
     if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
-    if (current.type === 'callout') await applyCalloutEdits(editCalloutId ?? undefined);
+    if (current.type === 'callout') {
+      await applyCalloutEdits(editCalloutId ?? undefined, scopeId);
+      if (framingDraft) await discardFraming();
+    }
   };
 
   const materializeWhiteboard = async () => {
@@ -769,7 +773,7 @@ export function useTemplateForms({
       });
     }
     setErrors(errs);
-    const calloutErrors = values.type === 'callout' && intent === 'create' ? calloutForm.validate() : {};
+    const calloutErrors = values.type === 'callout' ? calloutForm.validate() : {};
     if (Object.keys(errs).length > 0 || Object.keys(calloutErrors).length > 0) return;
     const current = values;
     const editId = editTemplateId;

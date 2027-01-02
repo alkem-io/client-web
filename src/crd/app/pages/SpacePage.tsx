@@ -731,7 +731,7 @@ export function SpacePage() {
           </div>
         }
         responsesZoneSlot={
-          <ResponseTypeChipStrip value={responseType} onChange={setResponseType} />
+          <ResponseTypeChipStrip values={responseType === 'none' ? [] : [responseType]} onChange={types => setResponseType(types.at(-1) ?? 'none')} />
         }
         moreOptionsSlot={
           <div className="space-y-4">

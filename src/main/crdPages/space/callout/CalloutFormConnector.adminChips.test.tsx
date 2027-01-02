@@ -208,8 +208,8 @@ describe('CalloutFormConnector — admin-only framing chips follow the current l
   });
 });
 
-describe('CalloutFormConnector — a Form framing takes no response type', () => {
-  const responseZone = () => screen.queryByRole('radiogroup', { name: 'contributionSettings.heading' });
+describe('CalloutFormConnector — a form retains ordinary choices', () => {
+  const responseZone = () => screen.queryByRole('group', { name: 'contributionSettings.heading' });
 
   const pickFraming = async (label: string) => {
     const inRow = screen.queryByRole('radio', { name: label });
@@ -224,24 +224,17 @@ describe('CalloutFormConnector — a Form framing takes no response type', () =>
     mocks.subspaceCanUpdate = false;
   });
 
-  test('picking Form removes the response zone and drops the response type chosen before', async () => {
+  test('keeps ordinary choices selected when Form is selected', async () => {
     openCreate();
-    await userEvent.click(screen.getByRole('radio', { name: 'contributionSettings.types.link' }));
-    expect(screen.getByRole('radio', { name: 'contributionSettings.types.link' })).toHaveAttribute(
-      'aria-checked',
-      'true'
-    );
-
+    const link = screen.getByRole('button', { name: 'contributionSettings.types.link' });
+    await userEvent.click(link);
     await pickFraming('callout.form');
-    expect(responseZone()).not.toBeInTheDocument();
-
-    // Leaving the Form brings the zone back with nothing selected.
-    await pickFraming('callout.whiteboard');
     expect(responseZone()).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'contributionSettings.types.link' })).toHaveAttribute(
-      'aria-checked',
-      'false'
-    );
+    expect(link).toHaveAttribute('aria-pressed', 'true');
+    const post = screen.getByRole('button', { name: 'contributionSettings.types.post' });
+    await userEvent.click(post);
+    expect(link).toHaveAttribute('aria-pressed', 'true');
+    expect(post).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('another framing keeps the response zone', async () => {

@@ -62,7 +62,9 @@ describe('MemoContributionAddConnector signing origin', () => {
       role: 'content',
       has_content: false,
     });
-    expect(state.reloadSpaceTree).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
+    expect(state.reloadSpaceTree).toHaveBeenCalledWith({
+      include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'],
+    });
     await waitFor(() =>
       expect(state.memoDialogProps).toEqual(
         expect.objectContaining({

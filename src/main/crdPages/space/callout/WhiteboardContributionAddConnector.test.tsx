@@ -84,7 +84,9 @@ describe('WhiteboardContributionAddConnector', () => {
       role: 'content',
       has_content: false,
     });
-    expect(state.reloadSpaceTree).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
+    expect(state.reloadSpaceTree).toHaveBeenCalledWith({
+      include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'],
+    });
     expect(onCreated).toHaveBeenCalledOnce();
     expect(state.handleApolloError).not.toHaveBeenCalled();
     expect(state.whiteboardViewProps).toEqual(

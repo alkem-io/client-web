@@ -152,6 +152,7 @@ type ResponseDefaultsConnectorProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   type: ResponseType;
+  showDescription?: boolean;
   /** Top-level space id, the scope of the Space section of the picker. */
   spaceId?: string;
   values: ContributionDefaults;
@@ -188,6 +189,7 @@ export function ResponseDefaultsConnector({
   open,
   onOpenChange,
   type,
+  showDescription,
   spaceId,
   values,
   onSave,
@@ -304,6 +306,7 @@ export function ResponseDefaultsConnector({
       open={open}
       onOpenChange={handleDialogOpenChange}
       type={type}
+      showDescription={showDescription}
       values={values}
       onSave={onSave}
       templateSlot={templateSlot}

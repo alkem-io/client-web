@@ -78,7 +78,7 @@ export function mapCalloutToDeletionSummary(callout: CalloutDetailsModelExtended
   }
 
   return {
-    contributionCount: callout.contributions?.length ?? 0,
+    contributionCount: callout.ordinaryContributionCount ?? callout.contributions?.length ?? 0,
     contributions,
     richContent: resolveRichContent(framing),
     callToAction,

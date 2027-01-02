@@ -202,9 +202,13 @@ describe('CalloutFormConnector — over-long description feedback', () => {
     );
   });
 
-  test('publishes the text typed in a new post memo', async () => {
+  test.each([false, true])('publishes the text typed in a new post memo (board: %s)', async board => {
     const form = openForm();
     fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
+    if (board) {
+      fireEvent.click(screen.getByRole('button', { name: 'create.option' }));
+      expect(screen.getByRole('button', { name: 'create.option' })).toHaveAttribute('aria-pressed', 'true');
+    }
     fireEvent.change(screen.getByRole('textbox', { name: 'memo-editor' }), { target: { value: 'Notes for tomorrow' } });
     form.publish();
 
@@ -212,19 +216,12 @@ describe('CalloutFormConnector — over-long description feedback', () => {
       expect(handleCreateCallout).toHaveBeenCalledWith(
         expect.objectContaining({
           framing: expect.objectContaining({ memo: expect.objectContaining({ markdown: 'Notes for tomorrow' }) }),
+          ...(board && { taskBoard: expect.any(Object) }),
         }),
+        undefined,
         undefined
       )
     );
-  });
-
-  test('shows why a memo and task board cannot be published together', () => {
-    const form = openForm();
-    fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'create.option' }));
-    form.publish();
-    expect(screen.getByText('validation.taskBoardFraming')).toHaveAttribute('role', 'alert');
-    expect(handleCreateCallout).not.toHaveBeenCalled();
   });
 
   test('the footer is blocked with the description-too-long hint while over the limit', () => {

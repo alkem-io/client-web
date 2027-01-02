@@ -98,7 +98,7 @@ export function CollaboraContributionEditorOverlay({
   const refetchDocumentName = () => {
     // Best-effort cache refresh — the WOPI-driven rename already persisted server-side
     // regardless of whether this refetch succeeds, so a failure here is silently dropped.
-    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => {});
+    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'] }).catch(() => {});
   };
 
   const { iframeRef, onAccessTokenTTL, onFetchError, reconnectNonce, footerProps, saveOutage, recovery } =

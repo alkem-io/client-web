@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
@@ -19,22 +19,22 @@ vi.mock('react-i18next', () => ({
 
 /** Holds the selection, as the consumer does, so a clear actually re-renders the row. */
 const Controlled = () => {
-  const [value, setValue] = useState<ResponseTypeChipId | 'none'>('none');
-  return <ResponseTypeChipStrip value={value} onChange={setValue} showTasksChip={true} tasksLabel="Tasks" />;
+  const [values, setValue] = useState<ResponseTypeChipId[]>([]);
+  return <ResponseTypeChipStrip values={values} onChange={setValue} showTasksChip={true} tasksLabel="Tasks" />;
 };
 
 describe('ResponseTypeChipStrip', () => {
   test('renders as a radiogroup with an accessible label', () => {
-    render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} />);
-    const group = screen.getByRole('radiogroup', { name: /contributionSettings.heading/i });
+    render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} />);
+    const group = screen.getByRole('group', { name: /contributionSettings.heading/i });
     expect(group).toBeInTheDocument();
   });
 
   test('without Tasks every type is on the row, with no More menu', () => {
     // A row of three would leave two types behind More, and selecting one of
     // them would leave a menu of one.
-    render(<ResponseTypeChipStrip value="memo" onChange={vi.fn()} />);
-    expect(labels(screen.getAllByRole('radio'))).toEqual([
+    render(<ResponseTypeChipStrip values={['memo']} onChange={vi.fn()} />);
+    expect(labels(screen.getAllByRole('button').filter(chip => chip.hasAttribute('aria-pressed')))).toEqual([
       'contributionSettings.types.link',
       'contributionSettings.types.post',
       'contributionSettings.types.memo',
@@ -45,8 +45,8 @@ describe('ResponseTypeChipStrip', () => {
   });
 
   test('with Tasks enabled it takes the third slot and Whiteboards moves to the menu', async () => {
-    render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
-    expect(labels(screen.getAllByRole('radio'))).toEqual([
+    render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
+    expect(labels(screen.getAllByRole('button').filter(chip => chip.hasAttribute('aria-pressed')))).toEqual([
       'contributionSettings.types.link',
       'contributionSettings.types.post',
       'Tasks',
@@ -60,39 +60,54 @@ describe('ResponseTypeChipStrip', () => {
   });
 
   test('the More trigger is not one of the radio options', () => {
-    render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
+    render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
     const more = screen.getByRole('button', { name: 'contributionSettings.moreTypesHeading' });
-    expect(more).not.toHaveAttribute('role', 'radio');
-    expect(screen.getByRole('radiogroup')).not.toContainElement(more);
+    expect(screen.getByRole('group')).not.toContainElement(more);
   });
 
   test('choosing Documents from the menu selects it', async () => {
     const onChange = vi.fn();
-    render(<ResponseTypeChipStrip value="none" onChange={onChange} showTasksChip={true} tasksLabel="Tasks" />);
+    render(<ResponseTypeChipStrip values={[]} onChange={onChange} showTasksChip={true} tasksLabel="Tasks" />);
     const items = await openMore();
     await userEvent.click(items.find(i => i.textContent === 'contributionSettings.types.document') as HTMLElement);
-    expect(onChange).toHaveBeenCalledWith('document');
+    expect(onChange).toHaveBeenCalledWith(['document']);
   });
 
-  test('a type chosen from the menu joins the row and drops out of the menu', async () => {
-    render(<ResponseTypeChipStrip value="document" onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
-    expect(labels(screen.getAllByRole('radio'))).toContain('contributionSettings.types.document');
-    expect(screen.getByRole('radio', { name: /types.document/i, checked: true })).toBeInTheDocument();
-    const items = await openMore();
-    expect(items.map(i => i.textContent)).not.toContain('contributionSettings.types.document');
+  test('keyboard selection returns focus to More or the last promoted chip', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    const more = screen.getByRole('button', { name: 'contributionSettings.moreTypesHeading' });
+    more.focus();
+    for (const type of ['memo', 'whiteboard', 'document']) {
+      await user.keyboard('{Enter}');
+      const item = await screen.findByRole('menuitem', { name: `contributionSettings.types.${type}` });
+      await waitFor(() => expect(item).toHaveFocus());
+      await user.keyboard('{Enter}');
+      const chip = screen.getByRole('button', { name: `contributionSettings.types.${type}`, pressed: true });
+      await waitFor(() => expect(type === 'document' ? chip : more).toHaveFocus());
+    }
+  });
+
+  test('shows multiple selected types and appends another choice in order', async () => {
+    const onChange = vi.fn();
+    render(<ResponseTypeChipStrip values={['document', 'post']} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: /types.document/i, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /types.post/i, pressed: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /types.link/i, pressed: false }));
+    expect(onChange).toHaveBeenCalledWith(['document', 'post', 'link']);
   });
 
   test('with only two types for the menu there is no More — selecting one would leave a menu of one', () => {
     render(
       <ResponseTypeChipStrip
-        value="none"
+        values={[]}
         onChange={vi.fn()}
         allowedChips={['link', 'post', 'memo', 'document']}
         showTasksChip={true}
         tasksLabel="Tasks"
       />
     );
-    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    expect(screen.getAllByRole('button').filter(chip => chip.hasAttribute('aria-pressed'))).toHaveLength(5);
     expect(screen.queryByRole('button', { name: 'contributionSettings.moreTypesHeading' })).toBeNull();
   });
 
@@ -100,10 +115,10 @@ describe('ResponseTypeChipStrip', () => {
     render(<Controlled />);
     const items = await openMore();
     await userEvent.click(items.find(i => i.textContent === 'contributionSettings.types.memo') as HTMLElement);
-    const memo = screen.getByRole('radio', { name: 'contributionSettings.types.memo', checked: true });
+    const memo = screen.getByRole('button', { name: 'contributionSettings.types.memo', pressed: true });
     await userEvent.click(memo);
     expect(memo).toBeInTheDocument();
-    expect(memo).toHaveAttribute('aria-checked', 'false');
+    expect(memo).toHaveAttribute('aria-pressed', 'false');
     expect(memo).toHaveFocus();
   });
 
@@ -111,14 +126,20 @@ describe('ResponseTypeChipStrip', () => {
     render(<Controlled />);
     const items = await openMore();
     await userEvent.click(items.find(i => i.textContent === 'contributionSettings.types.memo') as HTMLElement);
-    await userEvent.click(screen.getByRole('radio', { name: 'contributionSettings.types.memo' }));
-    await userEvent.click(screen.getByRole('radio', { name: 'contributionSettings.types.post' }));
-    expect(screen.queryByRole('radio', { name: 'contributionSettings.types.memo' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'contributionSettings.types.memo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'contributionSettings.types.post' }));
+    expect(screen.queryByRole('button', { name: 'contributionSettings.types.memo' })).toBeNull();
   });
 
   test('locked mode: the More trigger stays focusable but inert, and describes the lock', async () => {
     render(
-      <ResponseTypeChipStrip value="post" onChange={vi.fn()} locked={true} showTasksChip={true} tasksLabel="Tasks" />
+      <ResponseTypeChipStrip
+        values={['post']}
+        onChange={vi.fn()}
+        locked={true}
+        showTasksChip={true}
+        tasksLabel="Tasks"
+      />
     );
     const more = screen.getByRole('button', { name: 'contributionSettings.moreTypesHeading' });
     expect(more).not.toBeDisabled();
@@ -131,7 +152,7 @@ describe('ResponseTypeChipStrip', () => {
   });
 
   test('a menu that is open when the strip locks closes', async () => {
-    const props = { value: 'none' as const, onChange: vi.fn(), showTasksChip: true, tasksLabel: 'Tasks' };
+    const props = { values: [], onChange: vi.fn(), showTasksChip: true, tasksLabel: 'Tasks' };
     const { rerender } = render(<ResponseTypeChipStrip {...props} />);
     await openMore();
     rerender(<ResponseTypeChipStrip {...props} locked={true} />);
@@ -139,15 +160,15 @@ describe('ResponseTypeChipStrip', () => {
   });
 
   test('Documents chip is not disabled and is excludable via allowedChips like any other chip', () => {
-    render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} allowedChips={['post', 'link']} />);
-    expect(screen.queryByRole('radio', { name: /contributionSettings.types.document/i })).toBeNull();
+    render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} allowedChips={['post', 'link']} />);
+    expect(screen.queryByRole('button', { name: /contributionSettings.types.document/i })).toBeNull();
   });
 
   test('disabledChips: the Documents menu item is aria-disabled, keeps its reason, and cannot be selected', async () => {
     const onChange = vi.fn();
     render(
       <ResponseTypeChipStrip
-        value="none"
+        values={[]}
         onChange={onChange}
         disabledChips={{ document: { tooltip: 'framing.officeDocumentsNotEnabled' } }}
         showTasksChip={true}
@@ -170,33 +191,33 @@ describe('ResponseTypeChipStrip', () => {
     const onChange = vi.fn();
     render(
       <ResponseTypeChipStrip
-        value="none"
+        values={[]}
         onChange={onChange}
         disabledChips={{ document: { tooltip: 'framing.officeDocumentsNotEnabled' } }}
       />
     );
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i });
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i });
     expect(post).not.toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(post);
-    expect(onChange).toHaveBeenCalledWith('post');
+    expect(onChange).toHaveBeenCalledWith(['post']);
   });
 
   test('disabledChips: a disabled chip in the row is described by its reason', () => {
     render(
       <ResponseTypeChipStrip
-        value="none"
+        values={[]}
         onChange={vi.fn()}
         disabledChips={{ document: { tooltip: 'framing.officeDocumentsNotEnabled' } }}
       />
     );
-    const document = screen.getByRole('radio', { name: 'contributionSettings.types.document' });
+    const document = screen.getByRole('button', { name: 'contributionSettings.types.document' });
     expect(document).toHaveAccessibleDescription('framing.officeDocumentsNotEnabled');
   });
 
   test('locked mode: an active type that would sit in the menu is inert in the row', async () => {
     const onChange = vi.fn();
-    render(<ResponseTypeChipStrip value="document" onChange={onChange} locked={true} />);
-    const document = screen.getByRole('radio', { name: /contributionSettings.types.document/i, checked: true });
+    render(<ResponseTypeChipStrip values={['document']} onChange={onChange} locked={true} />);
+    const document = screen.getByRole('button', { name: /contributionSettings.types.document/i, pressed: true });
     expect(document).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(document);
     expect(onChange).not.toHaveBeenCalled();
@@ -204,83 +225,83 @@ describe('ResponseTypeChipStrip', () => {
 
   test('clicking an inactive chip selects it', async () => {
     const onChange = vi.fn();
-    render(<ResponseTypeChipStrip value="none" onChange={onChange} />);
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i });
+    render(<ResponseTypeChipStrip values={[]} onChange={onChange} />);
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i });
     await userEvent.click(post);
-    expect(onChange).toHaveBeenCalledWith('post');
+    expect(onChange).toHaveBeenCalledWith(['post']);
   });
 
   test('clicking the active chip deselects (emits "none")', async () => {
     const onChange = vi.fn();
-    render(<ResponseTypeChipStrip value="post" onChange={onChange} />);
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i });
+    render(<ResponseTypeChipStrip values={['post']} onChange={onChange} />);
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i });
     await userEvent.click(post);
-    expect(onChange).toHaveBeenCalledWith('none');
+    expect(onChange).toHaveBeenCalledWith([]);
   });
 
   test('locked mode: every chip click is a no-op — the response type cannot be changed or cleared', async () => {
     const onChange = vi.fn();
-    render(<ResponseTypeChipStrip value="post" onChange={onChange} locked={true} />);
-    const whiteboard = screen.getByRole('radio', { name: /contributionSettings.types.whiteboard/i });
+    render(<ResponseTypeChipStrip values={['post']} onChange={onChange} locked={true} />);
+    const whiteboard = screen.getByRole('button', { name: /contributionSettings.types.whiteboard/i });
     await userEvent.click(whiteboard);
     expect(onChange).not.toHaveBeenCalled();
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i });
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i });
     await userEvent.click(post);
     expect(onChange).not.toHaveBeenCalled();
   });
 
   test('locked mode: the active chip is also aria-disabled and shows the lock hint', () => {
-    render(<ResponseTypeChipStrip value="post" onChange={vi.fn()} locked={true} />);
+    render(<ResponseTypeChipStrip values={['post']} onChange={vi.fn()} locked={true} />);
     // The active chip can't be cleared either, so it must read as disabled to AT
     // (not as a live control that silently no-ops) and explain why on hover.
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i });
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i });
     expect(post).toHaveAttribute('aria-disabled', 'true');
     expect(post).toHaveAttribute('title', 'contributionSettings.typeLockedHint');
     // Inactive chips stay disabled with the same hint.
-    const whiteboard = screen.getByRole('radio', { name: /contributionSettings.types.whiteboard/i });
+    const whiteboard = screen.getByRole('button', { name: /contributionSettings.types.whiteboard/i });
     expect(whiteboard).toHaveAttribute('aria-disabled', 'true');
     expect(whiteboard).toHaveAttribute('title', 'contributionSettings.typeLockedHint');
   });
 
   test('allowedChips limits the strip to the listed response types (VC KB: post + link)', () => {
-    render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} allowedChips={['post', 'link']} />);
-    const chips = screen.getAllByRole('radio');
+    render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} allowedChips={['post', 'link']} />);
+    const chips = screen.getAllByRole('button').filter(chip => chip.hasAttribute('aria-pressed'));
     expect(chips).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'contributionSettings.moreTypesHeading' })).toBeNull();
-    expect(screen.getByRole('radio', { name: /contributionSettings.types.post/i })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /contributionSettings.types.link/i })).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: /contributionSettings.types.memo/i })).toBeNull();
-    expect(screen.queryByRole('radio', { name: /contributionSettings.types.whiteboard/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /contributionSettings.types.post/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /contributionSettings.types.link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /contributionSettings.types.memo/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /contributionSettings.types.whiteboard/i })).toBeNull();
   });
 
-  test('selected chip is aria-checked', () => {
-    render(<ResponseTypeChipStrip value="whiteboard" onChange={vi.fn()} />);
-    const wb = screen.getByRole('radio', { name: /contributionSettings.types.whiteboard/i, checked: true });
+  test('selected chip is aria-pressed', () => {
+    render(<ResponseTypeChipStrip values={['whiteboard']} onChange={vi.fn()} />);
+    const wb = screen.getByRole('button', { name: /contributionSettings.types.whiteboard/i, pressed: true });
     expect(wb).toBeInTheDocument();
-    const post = screen.getByRole('radio', { name: /contributionSettings.types.post/i, checked: false });
+    const post = screen.getByRole('button', { name: /contributionSettings.types.post/i, pressed: false });
     expect(post).toBeInTheDocument();
   });
 
   test('the Tasks chip is absent by default and joins the row when enabled', () => {
-    const { rerender } = render(<ResponseTypeChipStrip value="none" onChange={vi.fn()} />);
-    expect(screen.queryByRole('radio', { name: 'Tasks' })).toBeNull();
+    const { rerender } = render(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Tasks' })).toBeNull();
 
-    rerender(<ResponseTypeChipStrip value="none" onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
-    expect(screen.getByRole('radio', { name: 'Tasks' })).toBeInTheDocument();
+    rerender(<ResponseTypeChipStrip values={[]} onChange={vi.fn()} showTasksChip={true} tasksLabel="Tasks" />);
+    expect(screen.getByRole('button', { name: 'Tasks' })).toBeInTheDocument();
   });
 
   test('clicking the Tasks chip fires onSelectTasks', async () => {
     const onSelectTasks = vi.fn();
     render(
       <ResponseTypeChipStrip
-        value="none"
+        values={[]}
         onChange={vi.fn()}
         showTasksChip={true}
         tasksLabel="Tasks"
         onSelectTasks={onSelectTasks}
       />
     );
-    await userEvent.click(screen.getByRole('radio', { name: 'Tasks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tasks' }));
     expect(onSelectTasks).toHaveBeenCalledTimes(1);
   });
 
@@ -288,7 +309,7 @@ describe('ResponseTypeChipStrip', () => {
     const onChange = vi.fn();
     render(
       <ResponseTypeChipStrip
-        value="post"
+        values={['post']}
         onChange={onChange}
         showTasksChip={true}
         tasksActive={true}
@@ -297,10 +318,12 @@ describe('ResponseTypeChipStrip', () => {
       />
     );
     // The Tasks chip owns the selection; the (seeded) Post chip must not read checked.
-    expect(screen.getByRole('radio', { name: 'Tasks', checked: true })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /contributionSettings.types.post/i, checked: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tasks', pressed: true })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /contributionSettings.types.post/i, pressed: false })
+    ).toBeInTheDocument();
     // Clicking a real chip selects that response type (the consumer clears the board).
-    await userEvent.click(screen.getByRole('radio', { name: /contributionSettings.types.link/i }));
-    expect(onChange).toHaveBeenCalledWith('link');
+    await userEvent.click(screen.getByRole('button', { name: /contributionSettings.types.link/i }));
+    expect(onChange).toHaveBeenCalledWith(['link']);
   });
 });

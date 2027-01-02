@@ -5,26 +5,19 @@
  * No Apollo, no side effects.
  */
 
-import { CalloutContributionType, type CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
+import type { CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
 import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { EmptyWhiteboardString } from '@/domain/common/whiteboard/EmptyWhiteboard';
 import { mapCalloutModelToEditFormValues } from '@/main/crdPages/space/callout/dataMappers/mapCalloutDetailsToFormValues';
 import { mapPostToCallout } from '@/main/crdPages/space/dataMappers/calloutDataMapper';
 import { nativeContributorCollection } from '@/main/crdPages/space/dataMappers/contributorCollectionDataMapper';
-import type { CalloutFormValues, ResponseType } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
+import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 import type { NativePostTemplate } from './settingsTemplates/settingsTemplateMappers';
 
 // ---------------------------------------------------------------------------
 // Loaded template content → editable form values (applying a template)
 // ---------------------------------------------------------------------------
-
-const CONTRIBUTION_TYPE_TO_RESPONSE: Record<CalloutContributionType, Exclude<ResponseType, 'none'>> = {
-  [CalloutContributionType.Link]: 'link',
-  [CalloutContributionType.Post]: 'post',
-  [CalloutContributionType.Memo]: 'memo',
-  [CalloutContributionType.Whiteboard]: 'whiteboard',
-  [CalloutContributionType.CollaboraDocument]: 'document',
-};
 
 type PostContent = NonNullable<PostBodyFragment['content']>;
 type ContentOf<K extends PostContent['__typename']> = Extract<PostContent, { __typename: K }> | null;
@@ -42,17 +35,26 @@ export function calloutTemplateContentToFormValues(
   { documents, memoMarkdown }: Pick<NativePostTemplate, 'documents' | 'memoMarkdown'>
 ): Partial<CalloutFormValues> {
   const callout = mapPostToCallout(post, []);
-  const { framing, settings, contributionDefaults } = callout;
+  const { framing, contributionDefaults } = callout;
   const { editMeta, ...values } = mapCalloutModelToEditFormValues(callout);
   const board = post.contentKind === 'task_board' ? (post.content as ContentOf<'TaskBoardContent'>) : undefined;
-  const spaces = post.contentKind === 'spaces' ? (post.content as ContentOf<'SpacesContent'>)?.settings : undefined;
-  const firstAllowedType = settings.contribution.allowedTypes[0];
+  const content = postFraming(post.content);
+  const spaces = content?.__typename === 'SpacesContent' ? content.settings : undefined;
   const collaboraDocumentType = framing.collaboraDocument?.documentType;
+  const policy = post.responsePolicy as {
+    allowed_document_types?: string[];
+    ordinary?: { allowed_document_types?: string[] };
+  } | null;
+  const allowedDocumentTypes = (content?.__typename === 'FormContent' ? policy?.ordinary : policy)
+    ?.allowed_document_types;
   const visuals = framing.mediaGallery?.visuals ?? [];
-  const { types, defaultType, defaultView, mapView } = nativeContributorCollection(post.content);
+  const { types, defaultType, defaultView, mapView } = nativeContributorCollection(
+    content?.__typename === 'ContributorsContent' ? content : undefined
+  );
 
   return {
     ...values,
+    allowedDocumentTypes,
     contributorCollection: { types, defaultType, defaultView, mapView },
     cardVariant:
       (spaces as { card_variant?: string } | undefined)?.card_variant === 'expanded' ? 'expanded' : 'compact',
@@ -60,9 +62,7 @@ export function calloutTemplateContentToFormValues(
     whiteboardContent: EmptyWhiteboardString,
     whiteboardPreviewServerUrl: framing.whiteboard?.profile.preview?.uri || undefined,
     ...(collaboraDocumentType ? { collaboraDocumentType: collaboraDocumentType as CollaboraDocumentType } : {}),
-    taskBoard: Boolean(board),
     taskBoardColumns: [...(board?.columns ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(column => column.name),
-    responseType: firstAllowedType ? CONTRIBUTION_TYPE_TO_RESPONSE[firstAllowedType] : 'none',
     contributionDefaults: {
       defaultDisplayName: contributionDefaults.defaultDisplayName ?? '',
       postDescription: contributionDefaults.postDescription ?? '',

@@ -1,6 +1,5 @@
-import { Plus } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalloutContributionType } from '@/core/apollo/generated/graphql-schema';
 import type { ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
@@ -17,23 +16,15 @@ import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { CroppedMarkdown } from '@/crd/primitives/croppedMarkdown';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
-import useCalloutCollaborationPermissions from '@/domain/collaboration/calloutContributions/useCalloutContributions/useCalloutCollaborationPermissions';
 import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
-import {
-  getCalloutContributionType,
-  mapContributionTypeToPreviewKind,
-} from '@/main/crdPages/space/dataMappers/calloutDataMapper';
+import { mapContributionTypeToPreviewKind } from '@/main/crdPages/space/dataMappers/calloutDataMapper';
 import {
   type ContributionCardData,
   mapContributionToLinkItem,
   mapResponseToCardData,
 } from '../dataMappers/contributionDataMapper';
-import { DocumentContributionAddConnector } from './DocumentContributionAddConnector';
-import { LinkContributionAddConnector } from './LinkContributionAddConnector';
+import { AddOrdinaryContribution } from './AddOrdinaryContribution';
 import { LinkContributionEditConnector } from './LinkContributionEditConnector';
-import { MemoContributionAddConnector } from './MemoContributionAddConnector';
-import { PostContributionAddConnector } from './PostContributionAddConnector';
-import { WhiteboardContributionAddConnector } from './WhiteboardContributionAddConnector';
 
 /** The card grid previews two rows of whatever column count it renders; the last slot becomes "+N more". */
 const PREVIEW_ROWS = 2;
@@ -89,109 +80,24 @@ export function ContributionsPreviewConnector({
   const { t, i18n } = useTranslation('crd-space');
   const locale = resolveDateFnsLocale(i18n.language);
 
-  const contributionType = getCalloutContributionType(callout);
-  // Section visibility follows MUI's `CalloutView` — driven by the presence of
-  // `allowedTypes`, not the `enabled` flag. Turning both Members/Admins switches
-  // off sets `enabled: false` + `canAddContributions: None`, but the callout is
-  // still "a memo callout that collects memos" and existing contributions must
-  // stay reachable. The Add tile is gated separately on `canCreateContribution`.
-  const hasContributionType = !!contributionType;
-
-  const { canCreateContribution } = useCalloutCollaborationPermissions({
-    callout,
-    contributionType: contributionType ?? CalloutContributionType.Post,
-  });
+  const types = [...new Set(callout.settings.contribution.allowedTypes)];
+  const contributionType = types.length === 1 ? types[0] : undefined;
 
   const contributions = responses.map(response => mapResponseToCardData(response, locale));
 
   // Until the responses arrive the card would show no grid and then grow; a same-footprint placeholder sized by the
   // post's response count holds the space meanwhile (upstream 16f797efe ContributionsPreviewConnector.tsx:211-222).
   const loadingBody =
-    !responsesLoaded && total > 0 && contributionType ? (
+    !responsesLoaded && total > 0 ? (
       <output className="block" aria-label={t('a11y.loadingContributions')}>
         <ContributionsPreviewSkeleton
-          kind={mapContributionTypeToPreviewKind(contributionType)}
+          kind={contributionType ? mapContributionTypeToPreviewKind(contributionType) : 'post'}
           count={total}
           columns={PREVIEW_COLUMNS}
         />
       </output>
     ) : undefined;
 
-  // The add affordance moved from a trailing in-grid "+ Add" tile to a single `+` icon button in
-  // the section header (see `header` below). MUI parity: `CalloutContributionsBlock` places the
-  // create-button in the header next to the count. Rationale: the previous design hid the add
-  // affordance the moment the grid filled to 4 items (the dashed "+N more" tile replaced it),
-  // forcing users to open the detail dialog just to add another contribution.
-  const defaults = callout.contributionDefaults;
-  const [addOpen, setAddOpen] = useState(false);
-
-  const addConnector: ReactNode =
-    canCreateContribution && contributionType ? (
-      contributionType === CalloutContributionType.Whiteboard ? (
-        <WhiteboardContributionAddConnector
-          inlineTrigger={true}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          calloutId={callout.id}
-          spaceId={callout.calloutsSetId}
-          defaultDisplayName={defaults?.defaultDisplayName}
-        />
-      ) : contributionType === CalloutContributionType.Memo ? (
-        <MemoContributionAddConnector
-          inlineTrigger={true}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          calloutId={callout.id}
-          spaceId={callout.calloutsSetId}
-          defaultDisplayName={defaults?.defaultDisplayName}
-        />
-      ) : contributionType === CalloutContributionType.Post ? (
-        <PostContributionAddConnector
-          inlineTrigger={true}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          calloutId={callout.id}
-          isTaskBoard={isTaskBoard}
-          defaultDisplayName={defaults?.defaultDisplayName}
-          defaultDescription={defaults?.postDescription}
-        />
-      ) : contributionType === CalloutContributionType.Link ? (
-        <LinkContributionAddConnector
-          inlineTrigger={true}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          calloutId={callout.id}
-        />
-      ) : contributionType === CalloutContributionType.CollaboraDocument ? (
-        <DocumentContributionAddConnector
-          inlineTrigger={true}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          calloutId={callout.id}
-          spaceId={callout.calloutsSetId}
-        />
-      ) : null
-    ) : null;
-
-  // Same per-type labels the in-grid placeholders used to show (`ContributionAddCard.label`),
-  // now rendered as the visible text on the header button. The button text doubles as the
-  // accessible name, so no separate `aria-label` is needed.
-  const addLabel =
-    contributionType === CalloutContributionType.Whiteboard
-      ? t('callout.addWhiteboard')
-      : contributionType === CalloutContributionType.Memo
-        ? t('callout.addMemo')
-        : contributionType === CalloutContributionType.Post
-          ? t('callout.addPost')
-          : contributionType === CalloutContributionType.Link
-            ? t('callout.addLinkOrFile')
-            : contributionType === CalloutContributionType.CollaboraDocument
-              ? t('callout.addDocument')
-              : '';
-
-  // Link-list edit state. The "+ Add link" action lives in the section-header `+` button alongside
-  // every other contribution type (see `addConnector` above); per-row Edit / Delete still need their
-  // own state here.
   const [linkEditTarget, setLinkEditTarget] = useState<
     | {
         contributionId: string;
@@ -209,7 +115,7 @@ export function ContributionsPreviewConnector({
   // responses beyond that loaded window stay reachable: the remaining "+N more" opens the post's detail dialog.
   const [expanded, setExpanded] = useState(false);
 
-  if (!hasContributionType || !contributionType) {
+  if (types.length === 0) {
     return <div />;
   }
 
@@ -240,36 +146,32 @@ export function ContributionsPreviewConnector({
       <p className="text-label uppercase text-muted-foreground">
         {isTaskBoard ? t('callout.tasksHeader', { count: total }) : t('callout.contributionsHeader', { count: total })}
       </p>
-      {canCreateContribution && addLabel && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 gap-1 px-2 text-primary hover:bg-primary/10 hover:text-primary"
-          onClick={() => setAddOpen(true)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {addLabel}
-        </Button>
-      )}
+      <AddOrdinaryContribution callout={callout} isTaskBoard={isTaskBoard} inline={true} />
     </div>
   );
 
-  // Links render as a list, not a card grid.
+  const openLinkTarget = (contributionId: string, intent: 'edit' | 'delete') => {
+    const c = contributions.find(item => item.id === contributionId);
+    if (!c?.linkId) return;
+    setLinkEditTarget({
+      contributionId: c.id,
+      url: c.linkUrl ?? '',
+      displayName: c.title,
+      description: c.linkDescription,
+      canDelete: Boolean(c.canDeleteLink),
+      intent,
+    });
+  };
+  const linkEdit = linkEditTarget && (
+    <LinkContributionEditConnector
+      calloutId={callout.id}
+      target={linkEditTarget}
+      canDelete={linkEditTarget.canDelete}
+      onClose={() => setLinkEditTarget(undefined)}
+    />
+  );
   if (contributionType === CalloutContributionType.Link) {
     const links = contributions.map(mapContributionToLinkItem);
-
-    const openLinkTarget = (contributionId: string, intent: 'edit' | 'delete') => {
-      const c = contributions.find(item => item.id === contributionId);
-      if (!c || !c.linkId) return;
-      setLinkEditTarget({
-        contributionId: c.id,
-        url: c.linkUrl ?? '',
-        displayName: c.title,
-        description: c.linkDescription,
-        canDelete: Boolean(c.canDeleteLink),
-        intent,
-      });
-    };
 
     return (
       <div>
@@ -291,13 +193,7 @@ export function ContributionsPreviewConnector({
             )}
           </>
         )}
-        {addConnector}
-        <LinkContributionEditConnector
-          calloutId={callout.id}
-          target={linkEditTarget}
-          canDelete={linkEditTarget?.canDelete}
-          onClose={() => setLinkEditTarget(undefined)}
-        />
+        {linkEdit}
       </div>
     );
   }
@@ -317,7 +213,6 @@ export function ContributionsPreviewConnector({
             <ContributionCard
               key={contribution.id}
               contribution={contribution}
-              contributionType={contributionType}
               onClick={() => onContributionClick?.(contribution.id, contribution.memoId)}
               onOpenMemoSignedCopies={onOpenMemoSignedCopies}
             />
@@ -329,7 +224,6 @@ export function ContributionsPreviewConnector({
             onClick={showAll}
           />
         </div>
-        {addConnector}
       </div>
     );
   }
@@ -342,15 +236,24 @@ export function ContributionsPreviewConnector({
       {loadingBody ??
         ((visibleItems.length > 0 || hasMore) && (
           <div ref={setGridNode} className={cn('grid gap-3', CONTRIBUTION_GRID_COLUMNS[PREVIEW_COLUMNS])}>
-            {visibleItems.map(contribution => (
-              <ContributionCard
-                key={contribution.id}
-                contribution={contribution}
-                contributionType={contributionType}
-                onClick={() => onContributionClick?.(contribution.id, contribution.memoId)}
-                onOpenMemoSignedCopies={onOpenMemoSignedCopies}
-              />
-            ))}
+            {visibleItems.map(contribution =>
+              contribution.type === 'link' ? (
+                <ContributionLinkList
+                  key={contribution.id}
+                  links={[mapContributionToLinkItem(contribution)]}
+                  canAdd={false}
+                  onEdit={id => openLinkTarget(id, 'edit')}
+                  onDelete={id => openLinkTarget(id, 'delete')}
+                />
+              ) : (
+                <ContributionCard
+                  key={contribution.id}
+                  contribution={contribution}
+                  onClick={() => onContributionClick?.(contribution.id, contribution.memoId ?? contribution.postId)}
+                  onOpenMemoSignedCopies={onOpenMemoSignedCopies}
+                />
+              )
+            )}
             {hasMore && (
               <button
                 type="button"
@@ -362,7 +265,7 @@ export function ContributionsPreviewConnector({
             )}
           </div>
         ))}
-      {addConnector}
+      {linkEdit}
     </div>
   );
 }
@@ -411,17 +314,15 @@ function OverlayMoreCard({
 
 function ContributionCard({
   contribution,
-  contributionType,
   onClick,
   onOpenMemoSignedCopies,
 }: {
   contribution: ContributionCardData;
-  contributionType: CalloutContributionType;
   onClick?: () => void;
   onOpenMemoSignedCopies?: (memoId: string) => void;
 }) {
-  switch (contributionType) {
-    case CalloutContributionType.Whiteboard:
+  switch (contribution.type) {
+    case 'whiteboard':
       return (
         <ContributionWhiteboardCard
           title={contribution.title}
@@ -430,7 +331,7 @@ function ContributionCard({
           onClick={onClick}
         />
       );
-    case CalloutContributionType.Post:
+    case 'post':
       return (
         <ContributionPostCard
           title={contribution.title}
@@ -442,7 +343,7 @@ function ContributionCard({
           onClick={onClick}
         />
       );
-    case CalloutContributionType.Memo: {
+    case 'memo': {
       const memoId = contribution.memoId;
       return (
         <MemoContributionCard
@@ -457,7 +358,7 @@ function ContributionCard({
         />
       );
     }
-    case CalloutContributionType.CollaboraDocument:
+    case 'document':
       return (
         <ContributionDocumentCard
           title={contribution.title}

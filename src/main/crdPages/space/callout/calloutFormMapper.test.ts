@@ -351,47 +351,35 @@ describe('mapFormToCalloutCreationInput — framing branches', () => {
   });
 });
 
-describe('mapFormToCalloutCreationInput — a Form framing takes no response type', () => {
-  const noResponseSettings = {
-    enabled: true,
-    allowedTypes: [],
-    canAddContributions: CalloutAllowedActors.Members,
-    commentsEnabled: true,
-  };
-
-  it.each(['link', 'post', 'memo', 'whiteboard', 'document'] as const)(
-    'ignores a %s response type left in the form values',
-    responseType => {
-      const result = mapFormToCalloutCreationInput(
-        baseValues({ framingChip: 'form', responseType, allowedActors: { members: false, admins: true } }),
-        createOptions
-      );
-      expect(result.input.framing.type).toBe(CalloutFramingType.Form);
-      expect(result.input.settings?.contribution).toEqual(noResponseSettings);
-      expect(result.input.contributionDefaults).toBeUndefined();
-    }
-  );
-
-  it('sends no pre-populated links, response defaults or Tasks board', () => {
+describe('mapFormToCalloutCreationInput — private forms and ordinary contributions', () => {
+  it('keeps mixed ordinary choices and form framing in the same submission', () => {
     const result = mapFormToCalloutCreationInput(
       baseValues({
         framingChip: 'form',
-        responseType: 'link',
-        taskBoard: true,
-        prePopulateLinkRows: [{ url: 'https://example.org', title: 'Example', description: '' }],
-        contributionDefaults: { ...EMPTY_CALLOUT_FORM_VALUES.contributionDefaults, defaultDisplayName: 'Entry' },
+        responseTypes: ['link', 'memo'],
+        allowedActors: { members: false, admins: true },
       }),
       createOptions
     );
-    expect(result.input.contributions).toBeUndefined();
-    expect(result.input.contributionDefaults).toBeUndefined();
-    expect(result.input.taskBoard).toBeUndefined();
-    expect(result.input.settings?.contribution).toEqual(noResponseSettings);
+    expect(result.input.framing.type).toBe(CalloutFramingType.Form);
+    expect(result.input.settings?.contribution).toMatchObject({
+      allowedTypes: [CalloutContributionType.Link, CalloutContributionType.Memo],
+      canAddContributions: CalloutAllowedActors.Admins,
+    });
+  });
+  it('keeps a form when the author selects the posted-card board', () => {
+    const { input } = mapFormToCalloutCreationInput(
+      baseValues({ framingChip: 'form', taskBoard: true, taskBoardColumns: ['Ready'] }),
+      createOptions
+    );
+    expect(input.framing.type).toBe(CalloutFramingType.Form);
+    expect(input.taskBoard).toEqual({ columns: ['Ready'] });
+    expect(input.settings?.contribution?.allowedTypes).toEqual([CalloutContributionType.Post]);
   });
 
   it('still sends the response type for any other framing', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ framingChip: 'poll', pollQuestion: 'Q?', responseType: 'link' }),
+      baseValues({ framingChip: 'poll', pollQuestion: 'Q?', responseTypes: ['link'] }),
       createOptions
     );
     expect(result.input.settings?.contribution?.allowedTypes).toEqual([CalloutContributionType.Link]);
@@ -407,7 +395,7 @@ describe('mapFormToCalloutCreationInput — Tasks board', () => {
 
   it('taskBoard forces POST even when a different response chip was picked', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ taskBoard: true, responseType: 'whiteboard' }),
+      baseValues({ taskBoard: true, responseTypes: ['whiteboard'] }),
       createOptions
     );
     expect(result.input.taskBoard).toEqual({});
@@ -415,7 +403,7 @@ describe('mapFormToCalloutCreationInput — Tasks board', () => {
   });
 
   it('absent taskBoard option emits no taskBoard field', () => {
-    const result = mapFormToCalloutCreationInput(baseValues({ responseType: 'post' }), createOptions);
+    const result = mapFormToCalloutCreationInput(baseValues({ responseTypes: ['post'] }), createOptions);
     expect(result.input.taskBoard).toBeUndefined();
   });
 
@@ -431,7 +419,7 @@ describe('mapFormToCalloutCreationInput — Tasks board', () => {
 
   it('taskBoard columns are ignored when the board toggle is off', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ taskBoard: false, taskBoardColumns: ['A', 'B'], responseType: 'post' }),
+      baseValues({ taskBoard: false, taskBoardColumns: ['A', 'B'], responseTypes: ['post'] }),
       createOptions
     );
     expect(result.input.taskBoard).toBeUndefined();
@@ -440,7 +428,7 @@ describe('mapFormToCalloutCreationInput — Tasks board', () => {
 
 describe('mapFormToCalloutCreationInput — contribution settings', () => {
   it('responseType=none → permissive default (enabled, empty allowedTypes, Members, comments on)', () => {
-    const result = mapFormToCalloutCreationInput(baseValues({ responseType: 'none' }), createOptions);
+    const result = mapFormToCalloutCreationInput(baseValues({ responseTypes: [] }), createOptions);
     expect(result.input.settings?.contribution).toEqual({
       enabled: true,
       allowedTypes: [],
@@ -453,7 +441,7 @@ describe('mapFormToCalloutCreationInput — contribution settings', () => {
 
   it('responseType=post → allowedTypes:[Post], commentsEnabled tracks the toggle', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ responseType: 'post', contributionCommentsEnabled: false }),
+      baseValues({ responseTypes: ['post'], contributionCommentsEnabled: false }),
       createOptions
     );
     expect(result.input.settings?.contribution?.allowedTypes).toEqual([CalloutContributionType.Post]);
@@ -463,7 +451,7 @@ describe('mapFormToCalloutCreationInput — contribution settings', () => {
   it('responseType in {link,memo,whiteboard} forces commentsEnabled=true (toggle hidden in UI)', () => {
     for (const responseType of ['link', 'memo', 'whiteboard'] as const) {
       const result = mapFormToCalloutCreationInput(
-        baseValues({ responseType, contributionCommentsEnabled: false }),
+        baseValues({ responseTypes: [responseType], contributionCommentsEnabled: false }),
         createOptions
       );
       expect(result.input.settings?.contribution?.commentsEnabled).toBe(true);
@@ -472,7 +460,7 @@ describe('mapFormToCalloutCreationInput — contribution settings', () => {
 
   it('allowedActors=None → settings.contribution.enabled=false, canAddContributions=None', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ responseType: 'post', allowedActors: { members: false, admins: false } }),
+      baseValues({ responseTypes: ['post'], allowedActors: { members: false, admins: false } }),
       createOptions
     );
     expect(result.input.settings?.contribution?.enabled).toBe(false);
@@ -481,7 +469,7 @@ describe('mapFormToCalloutCreationInput — contribution settings', () => {
 
   it('allowedActors=Admins-only → enabled=true, canAddContributions=Admins', () => {
     const result = mapFormToCalloutCreationInput(
-      baseValues({ responseType: 'post', allowedActors: { members: false, admins: true } }),
+      baseValues({ responseTypes: ['post'], allowedActors: { members: false, admins: true } }),
       createOptions
     );
     expect(result.input.settings?.contribution?.enabled).toBe(true);
@@ -489,7 +477,7 @@ describe('mapFormToCalloutCreationInput — contribution settings', () => {
   });
 
   it('responseType=document → allowedTypes:[CollaboraDocument], no contributionDefaults (no blank-create/template concept — story #10083)', () => {
-    const result = mapFormToCalloutCreationInput(baseValues({ responseType: 'document' }), createOptions);
+    const result = mapFormToCalloutCreationInput(baseValues({ responseTypes: ['document'] }), createOptions);
     expect(result.input.settings?.contribution?.allowedTypes).toEqual([CalloutContributionType.CollaboraDocument]);
     expect(result.input.settings?.contribution?.commentsEnabled).toBe(true);
     expect(result.input.contributionDefaults).toBeUndefined();
@@ -525,7 +513,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
   it('contributionDefaults: present only when responseType is set AND at least one default has content', () => {
     const allBlank = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'post',
+        responseTypes: ['post'],
         contributionDefaults: { defaultDisplayName: '', postDescription: '', whiteboardContentAvailable: false },
       }),
       createOptions
@@ -534,7 +522,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
 
     const populated = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: {
           defaultDisplayName: 'Title',
           postDescription: '',
@@ -553,7 +541,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
 
     const noResponse = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'none',
+        responseTypes: [],
         contributionDefaults: { defaultDisplayName: 'X', postDescription: '', whiteboardContentAvailable: false },
       }),
       createOptions
@@ -564,7 +552,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
   it('contributionDefaults on create omit binary content when no source is selected', () => {
     const create = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: { defaultDisplayName: '', postDescription: '', whiteboardContentAvailable: false },
       }),
       createOptions
@@ -575,7 +563,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
   it('contribution defaults prefer a live draft id over source identifiers', () => {
     const create = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: {
           defaultDisplayName: 'Default',
           postDescription: '',
@@ -598,7 +586,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
   it('prePopulateLinkRows: only sent when responseType=link, blanks dropped', () => {
     const linkType = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'link',
+        responseTypes: ['link'],
         prePopulateLinkRows: [
           { title: 'Docs', url: 'https://docs', description: 'Read me' },
           { title: '', url: 'https://no-title', description: '' },
@@ -619,7 +607,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
 
     const otherType = mapFormToCalloutCreationInput(
       baseValues({
-        responseType: 'post',
+        responseTypes: ['post'],
         prePopulateLinkRows: [{ title: 'X', url: 'https://x', description: '' }],
       }),
       createOptions

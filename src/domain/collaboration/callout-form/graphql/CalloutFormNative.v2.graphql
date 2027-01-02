@@ -8,15 +8,23 @@ query CalloutFormSummary($id: UUID!) {
   post(id: $id) {
     id
     can { readAllResponses moderateResponses }
-    content { __typename ... on FormContent { questions responseCount myResponseCount } }
+    content {
+      ...FormBodySummary
+      ... on TaskBoardContent { framing { ...FormBodySummary } }
+    }
   }
+}
+
+fragment FormBodySummary on PostContent {
+  __typename
+  ... on FormContent { questions responseCount myResponseCount }
 }
 
 # One page of the form's responses, newest first as upstream (callout.form.response.service.ts:338, rowId DESC).
 query CalloutFormResponsePage($id: UUID!, $first: Int!, $after: String) {
   post(id: $id) {
     id
-    responses(first: $first, after: $after, order: NEWEST) {
+    responses(first: $first, after: $after, order: NEWEST, channel: SUBMISSIONS) {
       edges {
         node {
           id

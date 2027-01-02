@@ -140,14 +140,29 @@ describe('useTemplateForms — editing a Poll template', () => {
     harness.updatePollOptions.mockResolvedValue({});
   });
 
-  it('saves template metadata and reports the unavailable poll edit', async () => {
+  it('saves template metadata and the changed poll definition', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Open poll template' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(harness.notify).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notAvailableYet', 'warning')
+      expect(harness.updateCalloutTemplate).toHaveBeenCalledWith({
+        variables: expect.objectContaining({
+          content: {
+            templateBody: {
+              poll: expect.objectContaining({
+                values: [
+                  expect.objectContaining({ value: 'D' }),
+                  expect.objectContaining({ value: 'A2' }),
+                  expect.objectContaining({ value: 'C' }),
+                ],
+              }),
+            },
+          },
+        }),
+      })
     );
+    expect(harness.notify).not.toHaveBeenCalled();
     expect(harness.updateTemplate).toHaveBeenCalledOnce();
     expect(harness.addPollOption).not.toHaveBeenCalled();
     expect(harness.updatePollOptions).not.toHaveBeenCalled();

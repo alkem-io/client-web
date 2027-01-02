@@ -44,7 +44,7 @@ const renderDocumentForm = (editMode: boolean, setField = vi.fn(), stagedFile: F
             framingChip: 'document',
             collaboraDocumentType: CollaboraDocumentType.Wordprocessing,
             collaboraUploadFile: stagedFile,
-            responseType: 'none',
+            responseTypes: [],
             contributionDefaults: {},
             contributorCollection: {},
             referenceRows: [],

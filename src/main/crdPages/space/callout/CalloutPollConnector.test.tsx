@@ -73,20 +73,23 @@ const renderConnector = (maxResponses: number, voted = true) =>
   );
 
 // addPollOption answers the poll's post; the new option is the one the poll did not have.
-const addedPost = {
+const pollWithNewOption = {
+  __typename: 'PollContent',
+  options: [
+    { id: 'opt-1', value: 'Pizza' },
+    { id: 'opt-2', value: 'Soup' },
+    { id: 'opt-new', value: 'Salad' },
+  ],
+};
+
+const addedPost = (board: boolean) => ({
   data: {
     addPollOption: {
       id: 'post-1',
-      content: {
-        options: [
-          { id: 'opt-1', value: 'Pizza' },
-          { id: 'opt-2', value: 'Soup' },
-          { id: 'opt-new', value: 'Salad' },
-        ],
-      },
+      content: board ? { __typename: 'TaskBoardContent', framing: pollWithNewOption } : pollWithNewOption,
     },
   },
-};
+});
 
 describe('CalloutPollConnector — who may vote', () => {
   it.each([true, false])("passes the server's vote verdict (%s) to the poll", canVote => {
@@ -100,7 +103,7 @@ describe('CalloutPollConnector — who may vote', () => {
   });
 });
 
-describe('CalloutPollConnector — add a custom option', () => {
+describe.each([false, true])('CalloutPollConnector — add a custom option (board: %s)', board => {
   beforeEach(() => {
     harness.addOption.mockReset();
     harness.castVote.mockReset().mockResolvedValue({});
@@ -113,7 +116,7 @@ describe('CalloutPollConnector — add a custom option', () => {
   });
 
   it('a single-choice poll votes the new option from the returned post', async () => {
-    harness.addOption.mockResolvedValue(addedPost);
+    harness.addOption.mockResolvedValue(addedPost(board));
     renderConnector(1);
 
     await act(async () => harness.pollProps?.onSubmitCustomOption?.('Salad'));
@@ -125,7 +128,7 @@ describe('CalloutPollConnector — add a custom option', () => {
   // Saving at once would lock the poll before the voter could choose anything else (#10917).
   it('a multiple-choice poll ticks the new option and saves the vote with the other ticks', async () => {
     vi.useFakeTimers();
-    harness.addOption.mockResolvedValue(addedPost);
+    harness.addOption.mockResolvedValue(addedPost(board));
     renderConnector(0, false);
 
     act(() => harness.pollProps?.onChange?.(['opt-1']));

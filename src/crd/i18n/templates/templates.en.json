@@ -67,6 +67,7 @@
     "form": "Form"
   },
   "contributionType": {
+    "document": "Documents",
     "post": "Posts",
     "whiteboard": "Whiteboards",
     "link": "Links",

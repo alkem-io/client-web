@@ -8,9 +8,11 @@ import {
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { sortBySortOrder } from '@/core/utils/sortBySortOrder';
 import { TaskBoardView } from '@/crd/components/callout/task-board/TaskBoardView';
 import { cn } from '@/crd/lib/utils';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
+import useCalloutCollaborationPermissions from '@/domain/collaboration/calloutContributions/useCalloutContributions/useCalloutCollaborationPermissions';
 import { mapPostToCallout } from '../dataMappers/calloutDataMapper';
 import { PostContributionAddConnector } from './PostContributionAddConnector';
 
@@ -71,16 +73,20 @@ function TaskBoardBody({
   // A task is a post in its board's columns (stages): a move is movePost to the column, an order is the board's
   // reorderPosts (the MOVE_TASK gate); the page's space tree is read again for the server's sort orders.
   const [moveTask] = useSpaceMoveLayoutPostMutation();
-  const [reorderTasks] = useSpaceReorderLayoutPostsMutation({ refetchQueries: ['SpaceTree', 'PostDetail'] });
+  const [reorderTasks] = useSpaceReorderLayoutPostsMutation({
+    refetchQueries: ['SpaceTree', 'PostDetail', 'SpaceStageFeed'],
+  });
   // Creation dialog state: closed when undefined. When open, `column` is the
   // per-column add's pre-targeted column. Using an explicit open flag keeps an
   // add with no column distinct from the closed state.
   const [addState, setAddState] = useState<{ column?: string } | undefined>();
 
   const canMove = board.can.moveTask;
-  const canAdd = board.can.respond;
-  const { contributionDefaults } = mapPostToCallout(board, []);
-  const tasks = [...content.tasks].sort((a, b) => a.sortOrder - b.sortOrder);
+  const callout = mapPostToCallout(board, []);
+  const { contributionDefaults, settings } = callout;
+  const { canCreateContribution } = useCalloutCollaborationPermissions({ callout });
+  const canAdd = canCreateContribution && settings.contribution.allowedTypes.length > 0;
+  const tasks = [...content.tasks].sort(sortBySortOrder);
   const columns = [...content.columns]
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map(column => {

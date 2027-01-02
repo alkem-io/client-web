@@ -66,15 +66,11 @@ export function clampFormValuesToRestrictions(
     !restrictions.allowedFramingChips.includes(next.framingChip)
   ) {
     next.framingChip = 'none';
+    delete next.sourceTemplate;
   }
-  // Disallowed response type → None (the user must pick an allowed one).
-  if (
-    restrictions.allowedResponseChips &&
-    next.responseType &&
-    next.responseType !== 'none' &&
-    !restrictions.allowedResponseChips.includes(next.responseType)
-  ) {
-    next.responseType = 'none';
+  if (restrictions.allowedResponseChips && next.responseTypes) {
+    const allowed = restrictions.allowedResponseChips;
+    next.responseTypes = next.responseTypes.filter(type => allowed.includes(type));
   }
   if (restrictions.disableFramingComments) next.framingCommentsEnabled = false;
   if (restrictions.disableContributionComments) next.contributionCommentsEnabled = false;

@@ -1,3 +1,4 @@
+import { type ApolloClient, useApolloClient } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -17,6 +18,11 @@ import {
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import { LinkTermsHelper } from './LinkTermsHelper';
 import { normalizeLinkContributionUrl } from './normalizeLinkContributionUrl';
+
+const refreshLinkContributions = (client: ApolloClient<object>) =>
+  client
+    .refetchQueries({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'] })
+    .catch(() => undefined);
 
 type EditTarget = {
   contributionId: string;
@@ -52,10 +58,8 @@ export function LinkContributionEditConnector({
   const showDeleteConfirm = pendingDelete || directDeleteIntent;
   const editFormOpen = Boolean(target) && !showDeleteConfirm;
 
-  const [deleteContribution] = useCalloutDeletePostMutation({
-    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
-    awaitRefetchQueries: true,
-  });
+  const client = useApolloClient();
+  const [deleteContribution] = useCalloutDeletePostMutation();
 
   const [handleConfirmDelete, deleting] = useLoadingState(async () => {
     if (!target) return;
@@ -63,6 +67,7 @@ export function LinkContributionEditConnector({
     // removes both; on failure the confirmation stays open for a retry and the global error link reports it.
     try {
       await deleteContribution({ variables: { id: target.contributionId } });
+      await refreshLinkContributions(client);
       setPendingDelete(false);
       onDeleted?.();
       onClose();
@@ -132,10 +137,8 @@ function LinkEditDialog({
   const storageConfig = useStorageConfigContext();
   // The client never deletes an upload: an abandoned one stays stored.
   const referenceUpload = useReferenceFileUpload(storageConfig);
-  const [updatePost] = useSettingsUpdateTemplatePostMutation({
-    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
-    awaitRefetchQueries: true,
-  });
+  const client = useApolloClient();
+  const [updatePost] = useSettingsUpdateTemplatePostMutation();
 
   const [handleSubmit, saving] = useLoadingState(async (values: LinkContributionFormValues) => {
     if (!target) return;
@@ -147,6 +150,7 @@ function LinkEditDialog({
         content: { uri: values.url, title: values.displayName },
       },
     });
+    await refreshLinkContributions(client);
     onSaved?.();
     onClose();
   });

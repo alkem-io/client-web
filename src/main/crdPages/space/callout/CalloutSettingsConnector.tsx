@@ -16,6 +16,7 @@ import { DeleteCalloutDialog } from '@/crd/components/dialogs/DeleteCalloutDialo
 import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialog';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { useCalloutManager } from '@/domain/collaboration/callout/utils/useCalloutManager';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import useSpacePermissionsAndEntitlements from '@/domain/space/hooks/useSpacePermissionsAndEntitlements';
@@ -115,9 +116,10 @@ export function CalloutSettingsConnector({
     fetchPolicy: 'cache-and-network',
   });
   const formResponses = formResponsesData?.post;
+  const formSummary = postFraming(formResponses?.content);
   const formResponseCount =
-    formResponses?.can.readAllResponses && formResponses.content?.__typename === 'FormContent'
-      ? formResponses.content.responseCount
+    formResponses?.can.readAllResponses && formSummary?.__typename === 'FormContent'
+      ? formSummary.responseCount
       : undefined;
 
   const sortableContributions = (treeResponses ?? []).map(response => ({
@@ -140,7 +142,7 @@ export function CalloutSettingsConnector({
     // to swap with?".
     canMoveSet: !!moveActions,
     contributionsEnabled: callout.settings.contribution.enabled,
-    contributionsCount: callout.contributions.length,
+    contributionsCount: callout.ordinaryContributionCount ?? callout.contributions.length,
     isTaskBoard: isTaskBoard ?? false,
     canBeSavedAsTemplate,
     saveAsTemplateFeatureEnabled: true,

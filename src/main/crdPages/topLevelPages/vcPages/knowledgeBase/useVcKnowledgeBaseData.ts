@@ -17,7 +17,7 @@ export const useVcKnowledgeBaseData = () => {
   const { vcId } = useUrlResolver();
 
   const kb = useKnowledgeBase({ id: vcId });
-  const feed = useSpaceFeed(kb.hasReadAccess ? kb.id : undefined, undefined);
+  const feed = useSpaceFeed(kb.hasReadAccess ? kb.id : undefined, undefined, false, false, false, undefined, true);
   const canEditDescription = kb.privileges.includes('UPDATE');
   const canCreateCallout = kb.privileges.includes('CREATE_CALLOUT');
   const { data: identityData } = useV2VcIdentityQuery({ variables: { id: vcId ?? '' }, skip: !vcId });

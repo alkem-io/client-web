@@ -107,7 +107,7 @@ const postTemplateRoot: TemplateContentNode = {
     about: { __typename: 'About', displayName: 'Ideas', description: 'Share' },
     contentKind: 'document',
     links: [],
-    responseKind: 'text',
+    allowedResponseTypes: ['post'],
     responsePolicy: { accept_new: true },
     responseDefaults: { description: 'Describe it' },
     commentsEnabled: true,

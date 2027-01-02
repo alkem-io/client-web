@@ -2,6 +2,7 @@ import { useApolloClient } from '@apollo/client';
 import { VisualType } from '@/core/apollo/generated/graphql-schema';
 import { PostDetailDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostDetailQuery, PostDetailQueryVariables } from '@/core/apollo/generated-v2/graphql-schema';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { fetchPreviewImageBlob } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/fetchPreviewImageBlob';
 import { isPostNode } from '@/domain/space/hooks/useSpacePage';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
@@ -32,6 +33,16 @@ export async function loadCalloutTemplateFormValues(
   if (!post) return null;
 
   const values = calloutTemplateContentToFormValues(post, template);
+  const framing = postFraming(post.content);
+  const framingKind = post.content?.__typename === 'TaskBoardContent' ? post.content.framingKind : post.contentKind;
+  values.sourceTemplate = {
+    id: templateId,
+    maskedFraming:
+      (framingKind !== 'text' && !framing) || (framing?.__typename === 'SpacesContent' && framing.hasHiddenSpaces),
+    responseTypes: values.responseTypes ?? [],
+    framingCommentsEnabled: values.framingCommentsEnabled,
+    contributionCommentsEnabled: values.contributionCommentsEnabled,
+  };
   if (values.whiteboardPreviewServerUrl) {
     const blob = await fetchPreviewImageBlob(values.whiteboardPreviewServerUrl);
     if (blob) {

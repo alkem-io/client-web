@@ -55,6 +55,8 @@ function boardPost(manageColumns = true) {
     can: { manageColumns },
     content: {
       __typename: 'TaskBoardContent',
+      framingKind: 'text',
+      framing: null,
       columns: [
         { id: 'done', name: 'Done', sortOrder: 1 },
         { id: 'backlog', name: 'Backlog', sortOrder: 0 },
@@ -82,6 +84,8 @@ describe('TaskBoardColumnsConnector', () => {
           __typename: 'Post',
           content: {
             __typename: 'TaskBoardContent',
+            framingKind: 'text',
+            framing: null,
             columns: [
               { id: 'backlog', name: 'Backlog', sortOrder: 0 },
               { id: 'done', name: 'Shipped', sortOrder: 1 },

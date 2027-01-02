@@ -68,6 +68,8 @@ export type CalloutDetailsModel = CalloutModelLight & {
   reactionsSummary?: CalloutReactionsSummaryModel | null;
   /** The server's verdict on reacting (Post.can.react), the same on every read of the post. */
   canReact?: boolean;
+  boardCardType?: 'post' | 'task';
+  ordinaryContributionCount?: number;
 };
 
 type TitledStub = {

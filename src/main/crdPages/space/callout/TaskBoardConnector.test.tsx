@@ -60,6 +60,8 @@ describe('TaskBoardConnector (021 FR-009, H19)', () => {
       can: { ...nativePost('x').can, moveTask: true },
       content: {
         __typename: 'TaskBoardContent',
+        framingKind: 'text',
+        framing: null,
         columns: [column('done', 'Done', 1), column('todo', 'To do', 0)],
         tasks: [task('t3', 'todo', 2), task('t1', 'todo', 0), task('t2', 'done', 1)],
       },
@@ -80,9 +82,16 @@ describe('TaskBoardConnector (021 FR-009, H19)', () => {
   test('opens the creation dialog pre-targeted at the picked column, seeded with the board defaults', () => {
     const board = nativePost('board', {
       contentKind: 'task_board',
+      allowedResponseTypes: ['task'],
       can: { ...nativePost('x').can, respond: true },
       responseDefaults: { display_name: 'New task', description: 'Task template' },
-      content: { __typename: 'TaskBoardContent', columns: [column('done', 'Done', 0)], tasks: [] },
+      content: {
+        __typename: 'TaskBoardContent',
+        framingKind: 'text',
+        framing: null,
+        columns: [column('done', 'Done', 0)],
+        tasks: [],
+      },
     });
     renderBoard(board);
     expect(screen.queryByTestId('add-dialog')).not.toBeInTheDocument();

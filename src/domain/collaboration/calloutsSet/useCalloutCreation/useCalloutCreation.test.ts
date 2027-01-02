@@ -259,4 +259,32 @@ describe('useCalloutCreation', () => {
       },
     });
   });
+  it('applies the same stored template twice using its UUID and narrow overrides', async () => {
+    createPost
+      .mockResolvedValueOnce({ data: { createPost: { node: { id: 'first-copy' } } } })
+      .mockResolvedValueOnce({ data: { createPost: { node: { id: 'second-copy' } } } });
+    const { result } = renderHook(() => useCalloutCreation({ calloutsSetId: 'space-1' }));
+    const callout = {
+      framing: { type: CalloutFramingType.Form, profile: { displayName: 'Survey' } },
+      contributionDefaults: { sourceCalloutID: 'body-1' },
+    };
+    const template = { id: 'template-1', profile: {}, data: { allowed_response_types: ['post'] } };
+    await act(async () => {
+      await expect(result.current.handleCreateCallout(callout, undefined, template)).resolves.toEqual({
+        id: 'first-copy',
+      });
+      await expect(result.current.handleCreateCallout(callout, undefined, template)).resolves.toEqual({
+        id: 'second-copy',
+      });
+    });
+    expect(createPost).toHaveBeenCalledTimes(2);
+    for (const [request] of createPost.mock.calls) {
+      expect(request.variables.input).toMatchObject({
+        template: 'template-1',
+        blueprint: { root: 'post', nodes: [{ key: 'post', profile: {}, data: { allowed_response_types: ['post'] } }] },
+      });
+    }
+    expect(copyDocument).not.toHaveBeenCalled();
+    expect(upsertLink).not.toHaveBeenCalled();
+  });
 });
