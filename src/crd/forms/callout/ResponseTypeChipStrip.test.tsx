@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
@@ -71,6 +71,21 @@ describe('ResponseTypeChipStrip', () => {
     const items = await openMore();
     await userEvent.click(items.find(i => i.textContent === 'contributionSettings.types.document') as HTMLElement);
     expect(onChange).toHaveBeenCalledWith(['document']);
+  });
+
+  test('keyboard selection returns focus to More or the last promoted chip', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    const more = screen.getByRole('button', { name: 'contributionSettings.moreTypesHeading' });
+    more.focus();
+    for (const type of ['memo', 'whiteboard', 'document']) {
+      await user.keyboard('{Enter}');
+      const item = await screen.findByRole('menuitem', { name: `contributionSettings.types.${type}` });
+      await waitFor(() => expect(item).toHaveFocus());
+      await user.keyboard('{Enter}');
+      const chip = screen.getByRole('button', { name: `contributionSettings.types.${type}`, pressed: true });
+      await waitFor(() => expect(type === 'document' ? chip : more).toHaveFocus());
+    }
   });
 
   test('shows multiple selected types and appends another choice in order', async () => {

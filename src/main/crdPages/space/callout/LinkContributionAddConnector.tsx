@@ -106,9 +106,7 @@ function LinkAddDialog({
     );
     if (results.some(result => result.status === 'fulfilled')) {
       try {
-        // The visible list reads the callout's responses and its header count reads the callout itself; the space
-        // tree feeds neither, and is not even an active query on the feed. Every card scrolled into view keeps its own
-        // `PostDetail` and `SpacePostResponses` active, so only this callout's are re-read.
+        // The stage feed owns inline previews. Refresh it once for the completed batch alongside any open list or detail.
         await client.refetchQueries({
           include: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'],
           onQueryUpdated: ({ queryName, variables }) =>

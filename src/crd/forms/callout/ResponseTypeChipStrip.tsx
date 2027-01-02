@@ -93,8 +93,8 @@ export function ResponseTypeChipStrip({
 
   const chips = allowedChips ? CHIPS.filter(chip => allowedChips.includes(chip.id)) : CHIPS;
   const selected = tasksActive ? [] : values;
-  const primaryIds = showTasksChip ? [...PRIMARY_CHIP_IDS, ...selected] : chips.map(chip => chip.id);
-  const { rowChips, menuChips, keepInRow } = useChipOverflow(chips, primaryIds, 'none');
+  const primaryIds = showTasksChip ? PRIMARY_CHIP_IDS : chips.map(chip => chip.id);
+  const { rowChips, menuChips, keepInRow } = useChipOverflow(chips, primaryIds, selected);
   const handleClick = (id: ResponseTypeChipId) => {
     if (locked || (disabledChips?.[id] && !selected.includes(id))) return;
     if (selected.includes(id)) {
@@ -128,6 +128,7 @@ export function ResponseTypeChipStrip({
             return (
               <button
                 key={chip.id}
+                id={`${hintIdPrefix}-${chip.id}`}
                 type="button"
                 aria-pressed={active}
                 aria-disabled={isInert ? 'true' : undefined}
@@ -203,7 +204,12 @@ export function ResponseTypeChipStrip({
             heading={t('contributionSettings.moreTypesHeading')}
             locked={locked}
             lockedHint={t('contributionSettings.typeLockedHint')}
-            onSelect={handleClick}
+            onSelect={id => {
+              handleClick(id);
+              // Radix restores focus to More unless its last item just moved into the row.
+              if (!locked && !disabledChips?.[id] && menuChips.length === 1)
+                requestAnimationFrame(() => document.getElementById(`${hintIdPrefix}-${id}`)?.focus());
+            }}
           />
         )}
       </div>

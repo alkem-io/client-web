@@ -1,4 +1,4 @@
-import { ApolloClient, ApolloLink, ApolloProvider, gql, Observable } from '@apollo/client';
+import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, test, vi } from 'vitest';
@@ -28,7 +28,13 @@ import useCalendarEvents from '@/domain/timeline/calendar/useCalendarEvents';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
 import { nativePost, nativeResponseRow } from '../dataMappers/nativePostFixtures.test-utils';
 
-const viewport = vi.hoisted(() => ({ visible: false }));
+const viewport = vi.hoisted(() => ({ visible: false, authenticated: true, subscriptions: true }));
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ isAuthenticated: viewport.authenticated }),
+}));
+vi.mock('@/domain/platform/config/useConfig', () => ({
+  useConfig: () => ({ isFeatureEnabled: (name: string) => name === 'SUBSCRIPTIONS' && viewport.subscriptions }),
+}));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: viewport.visible }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -92,11 +98,13 @@ function setup({
   refused = false,
   withheldWidget = false,
   serverResponses,
+  deferContinuation,
 }: {
   many?: boolean;
   refused?: boolean;
   withheldWidget?: boolean;
   serverResponses?: PostCardFragment[];
+  deferContinuation?: (deliver: () => void) => boolean;
 } = {}) {
   const operations: Array<{ name: string; variables: Record<string, unknown> }> = [];
   const response = (id: string, sortOrder: number) => nativeResponseRow('post-0', id, { room: null, sortOrder });
@@ -166,8 +174,8 @@ function setup({
                 data: { post: nativePost(operation.variables.id, { responseKind: 'text', responseCount: 9 }) },
               });
               break;
-            case 'SpacePostResponses':
-              observer.next({
+            case 'SpacePostResponses': {
+              const payload = {
                 data: {
                   post: {
                     __typename: 'Post',
@@ -179,8 +187,18 @@ function setup({
                     ),
                   },
                 },
-              });
+              };
+              if (
+                operation.variables.after &&
+                deferContinuation?.(() => {
+                  observer.next(payload);
+                  observer.complete();
+                })
+              )
+                return;
+              observer.next(payload);
               break;
+            }
             default:
               observer.error(new Error(`Unexpected operation ${operation.operationName}`));
           }
@@ -386,7 +404,7 @@ describe('Space feed load boundaries', () => {
     const privateAnswer = nativeResponseRow(post, 'answer', { contentKind: 'form_response', sortOrder: -4 });
     const submissions = window({ post, first: 100, channel: 'SUBMISSIONS' }, [privateAnswer]);
     const incoming = nativeResponseRow(post, 'new', { sortOrder: -1 });
-    client.cache.writeFragment({ fragment: gql`fragment ExistingResponseID on Post { id }`, data: incoming });
+    client.cache.writeFragment({ fragment: PostCardFragmentDoc, fragmentName: 'PostCard', data: incoming });
     serverResponses.push(incoming);
     push(incoming);
     push(incoming);
@@ -401,10 +419,12 @@ describe('Space feed load boundaries', () => {
     const ids = (result: { edges: { node: { id: string } }[] } | null | undefined) =>
       result?.edges.map(({ node }) => node.id);
     expect(ids(preview()?.responses)).toEqual(['new', 'r0', 'r1', 'r2', 'r3', 'r4']);
-    expect(preview()).toMatchObject({
-      responseCount: 11,
-      responses: { totalCount: 11, pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[4]) } },
-    });
+    await waitFor(() =>
+      expect(preview()).toMatchObject({
+        responseCount: 11,
+        responses: { totalCount: 11, pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[4]) } },
+      })
+    );
     await waitFor(() => expect(ids(detail())).toEqual(['new', ...initial.map(({ id }) => id), 'late']));
     expect(detail()?.edges.every(({ cursor }) => cursor !== '')).toBe(true);
     expect(detail()?.totalCount).toBe(11);
@@ -421,6 +441,7 @@ describe('Space feed load boundaries', () => {
     ).toMatchObject([
       { post, first: 6, channel: 'ORDINARY' },
       { post, first: 100, channel: 'ORDINARY' },
+      { post, first: 6, channel: 'ORDINARY' },
       { post, first: 100, channel: 'ORDINARY' },
     ]);
   });
@@ -523,6 +544,79 @@ describe('Space feed load boundaries', () => {
     );
     expect(complete?.pageInfo).toMatchObject({ hasNextPage: false, endCursor: responseCursor(serverResponses[3]) });
     expect(operations.at(-1)).toMatchObject({ name: 'SpacePostResponses', variables: { after } });
+  });
+
+  test('a continuation with an older count still reaches an ordinary response added beyond its tail', async () => {
+    const post = 'post-0';
+    const first = 3;
+    const serverResponses = [0, 1, 2, 3].map(sortOrder => nativeResponseRow(post, `r${sortOrder}`, { sortOrder }));
+    let release: (() => void) | undefined;
+    const { client, operations, push, wrapper } = setup({
+      serverResponses,
+      deferContinuation: deliver => {
+        if (release) return false;
+        release = deliver;
+        return true;
+      },
+    });
+    const query = SpacePostResponsesDocument;
+    const variables = { post, first };
+    const read = () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
+    client.writeQuery({
+      query,
+      variables,
+      data: { post: { __typename: 'Post', id: post, responses: manualResponsePage(serverResponses, first) } },
+    });
+    const { result } = renderHook(
+      () => {
+        useResponseCreatedSubscription(post, false, { first });
+        return usePostResponses(SPACE, post, { limit: first });
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    const after = read()?.pageInfo.endCursor;
+    if (!after) throw new Error('Expected the first continuation cursor');
+    let continuation: Promise<unknown> | undefined;
+    act(() => {
+      continuation = result.current.fetchNextPage(after);
+    });
+    await waitFor(() => expect(release).toBeDefined());
+
+    const incoming = nativeResponseRow(post, 'r4', { sortOrder: 4 });
+    serverResponses.push(incoming);
+    push(incoming);
+    await waitFor(() => expect(read()?.totalCount).toBe(5));
+    await act(async () => {
+      release?.();
+      await continuation;
+    });
+    const next = read()?.pageInfo.endCursor;
+    expect(next).toBe(responseCursor(serverResponses[3]));
+    expect(read()).toMatchObject({ totalCount: 5, pageInfo: { hasNextPage: true } });
+    if (!next) throw new Error('Expected the updated continuation cursor');
+    await act(() => result.current.fetchNextPage(next).then(() => undefined));
+    expect(read()?.edges.map(edge => edge.node.id)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
+    expect(read()?.pageInfo.hasNextPage).toBe(false);
+  });
+
+  test('opens the live socket only for a signed-in viewer with subscriptions enabled', async () => {
+    const { operations, wrapper } = setup();
+    viewport.authenticated = false;
+    try {
+      const { rerender } = renderHook(() => useResponseCreatedSubscription('post-0', false), { wrapper });
+      expect(operations).toEqual([]);
+      viewport.authenticated = true;
+      viewport.subscriptions = false;
+      rerender();
+      expect(operations).toEqual([]);
+      viewport.subscriptions = true;
+      rerender();
+      await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    } finally {
+      viewport.authenticated = true;
+      viewport.subscriptions = true;
+    }
   });
 
   test('updates the cached ordinary board cards and leaves the form framing intact', async () => {

@@ -39,6 +39,7 @@ export function AddOrdinaryContribution({
   const { t } = useTranslation('crd-space');
   const { t: tCommon } = useTranslation();
   const [picked, setPicked] = useState<CalloutContributionType>();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { canCreateContribution } = useCalloutCollaborationPermissions({ callout });
   const choices = [...new Set(callout.settings.contribution.allowedTypes)];
   if (!canCreateContribution) return null;
@@ -47,16 +48,18 @@ export function AddOrdinaryContribution({
   const selected = picked && choices.includes(picked) ? picked : undefined;
   const type = selected ?? first;
   const useTrigger = inline || choices.length > 1;
+  const choose = (choice: CalloutContributionType) => {
+    setPicked(choice);
+    setDialogOpen(true);
+  };
   const shared = {
     calloutId: callout.id,
     onCreated,
     inlineTrigger: useTrigger,
     ...(useTrigger
       ? {
-          open: Boolean(selected),
-          onOpenChange: (open: boolean) => {
-            if (!open) setPicked(undefined);
-          },
+          open: dialogOpen && Boolean(selected),
+          onOpenChange: setDialogOpen,
         }
       : { open: undefined, onOpenChange: undefined }),
   };
@@ -93,7 +96,7 @@ export function AddOrdinaryContribution({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {choices.map(choice => (
-              <DropdownMenuItem key={choice} onSelect={() => setPicked(choice)}>
+              <DropdownMenuItem key={choice} onSelect={() => choose(choice)}>
                 {t(labels[choice])}
               </DropdownMenuItem>
             ))}
@@ -104,7 +107,7 @@ export function AddOrdinaryContribution({
           variant="ghost"
           size="sm"
           className="h-7 gap-1 px-2 text-primary hover:bg-primary/10 hover:text-primary"
-          onClick={() => setPicked(first)}
+          onClick={() => choose(first)}
         >
           <Plus className="size-4" aria-hidden="true" />
           {t(labels[first])}

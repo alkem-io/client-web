@@ -151,7 +151,13 @@ export type CalloutFormValues = {
    * server seeds the default columns. Columns are managed post-create.
    */
   taskBoard: boolean;
-  sourceTemplate?: { id: string; maskedFraming: boolean };
+  sourceTemplate?: {
+    id: string;
+    maskedFraming: boolean;
+    responseTypes: CalloutFormValues['responseTypes'];
+    framingCommentsEnabled?: boolean;
+    contributionCommentsEnabled?: boolean;
+  };
   taskBoardCardType?: 'post' | 'task';
   /**
    * Create-mode only: the ordered column list to seed a Tasks board with. Empty

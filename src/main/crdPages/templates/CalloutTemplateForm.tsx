@@ -14,10 +14,7 @@
  *    zone is create-only: once the template exists, replacing its document's bytes is out of scope.
  *  - No publish/draft visibility, no "notify members" switch, no pre-populate link contributions —
  *    those are properties of a concrete callout, not of a template.
- *  - Creating a template: framing/response chips are fully editable. Editing an existing template
- *    (`editMode`): both strips are locked like a live callout. The framing type can only be cleared
- *    back to "none" (with a confirmation); the response type is fully fixed — it can't be switched or
- *    cleared. This mirrors `CalloutFormConnector`'s edit mode. A Form framing cannot be cleared at all.
+ *  - Template authors can change framing and response types when creating or editing a definition.
  *  - A Form framing edits the definition only: no responses exist on a template, so the response-aware
  *    edit context (widening confirmation, type-change hint) is never passed.
  */
@@ -71,10 +68,7 @@ const TEMPLATE_FRAMING_CHIPS: FramingChipId[] = [
 export type CalloutTemplateFormProps = {
   /** The `useCrdCalloutForm` instance owned by `useTemplateForms` (controlled). */
   form: UseCrdCalloutFormResult;
-  /**
-   * Editing an existing template (vs. creating a new one). When true the framing type is locked —
-   * it can only be cleared to "none" via the active chip's X (with a confirmation), never switched.
-   */
+  /** Editing an existing template rather than creating a new one. */
   editMode?: boolean;
   /** Parent space id — passed to `ResponseDefaultsConnector` so its "apply a content template" picker can load. */
   spaceId?: string;
@@ -112,6 +106,7 @@ export function CalloutTemplateForm({
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
   const editableWhiteboardId = editMode ? values.editMeta?.whiteboardId : undefined;
+  const startingMemo = values.framingChip === 'memo' && form.initialValues.framingChip !== 'memo';
   // The template's whiteboard is a Document (node(id) on Document, as the space page opens one).
   const { data: whiteboardData } = usePublicWhiteboardDocumentQuery({
     variables: { id: editableWhiteboardId ?? '' },
@@ -242,7 +237,7 @@ export function CalloutTemplateForm({
           whiteboardPreviewServerUrl={values.whiteboardPreviewServerUrl}
           whiteboardConfigured={values.whiteboardConfigured}
           whiteboardTitle={values.title.trim() || t('callout.whiteboard')}
-          whiteboardDraft={editMode ? undefined : framingWhiteboardDraft}
+          whiteboardDraft={!editMode || startingMemo ? framingWhiteboardDraft : undefined}
           memoMarkdown={values.memoMarkdown}
           onMemoMarkdownChange={v => setField('memoMarkdown', v)}
           memoUpload={{ onImageUpload, iframeAllowedUrls, onError }}

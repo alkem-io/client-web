@@ -62,6 +62,8 @@ export async function loadLiveTemplateSource(
     const { data } = await client.query<SettingsSaveAsSourceQuery, SettingsSaveAsSourceQueryVariables>({
       query: SettingsSaveAsSourceDocument,
       variables: after ? { space: spaceId, after } : { space: spaceId },
+      // The capture preview selects partial embedded framing and never updates the live post.
+      fetchPolicy: 'no-cache',
     });
     if (!data.node || !('can' in data.node)) return undefined;
     space = data.node;

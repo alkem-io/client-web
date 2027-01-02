@@ -1,6 +1,6 @@
 import { ApolloError } from '@apollo/client';
 import { Maximize } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AuthorizationPrivilege,
@@ -446,40 +446,53 @@ function CalloutDetailDialogLayer({
   const readsResponses = open && hasContributionType && !boardTasks && !taskBoardView;
   const treeWindow = usePostResponses(readsResponses ? callout.calloutsSetId : undefined, callout.id);
   const windowLoading = readsResponses && !treeWindow.responses && !treeWindow.notServed;
+  const responsesPending = readsResponses && !treeWindow.complete && !treeWindow.notServed;
   const responses = boardTasks ?? treeWindow.responses ?? [];
   const restoreResponse = responses.find(response => response.id === restoreContributionId);
   const initialResponse = responses.find(response => response.id === initialContributionId);
   const initialType = actualContributionType(initialResponse) ?? contributionType;
+  const initialEntityId =
+    initialType === CalloutContributionType.Memo
+      ? (initialMemoId ?? documentOf(initialResponse)?.id)
+      : (initialPostId ?? initialResponse?.id);
+  const openedInitialContribution = useRef<string | undefined>(undefined);
+
+  const selectContribution = useCallback((type: CalloutContributionType, id: string, entityId?: string) => {
+    const memo = type === CalloutContributionType.Memo;
+    const post = type === CalloutContributionType.Post;
+    const whiteboard = type === CalloutContributionType.Whiteboard;
+    const document = type === CalloutContributionType.CollaboraDocument;
+    setMemoContributionId(memo ? id : undefined);
+    setMemoId(memo ? entityId : undefined);
+    setPostContributionId(post ? id : undefined);
+    setPostId(post ? entityId : undefined);
+    setPostEditOpen(false);
+    setWhiteboardContributionId(whiteboard ? id : undefined);
+    setWhiteboardEditorOpen(whiteboard);
+    setDocumentContributionId(document ? id : undefined);
+    setDocumentEditorOpen(document);
+  }, []);
 
   const handleFramingMemoClose = () => {
     setFramingMemoOpen(false);
     setRefreshAfterSigningAttemptId(undefined);
   };
 
-  // Sync when the parent passes a new initial contribution ID (e.g. feed thumbnail click)
+  // A deep link may resolve through the response window after the dialog opens.
   useEffect(() => {
-    if (!open || !initialContributionId) return;
-    if (initialType === CalloutContributionType.Memo) {
-      setMemoContributionId(initialContributionId);
-      setMemoId(initialMemoId ?? documentOf(initialResponse)?.id);
-    } else if (initialType === CalloutContributionType.Post) {
-      setPostContributionId(initialContributionId);
-      setPostId(initialPostId ?? initialResponse?.id);
-    } else if (initialType === CalloutContributionType.Whiteboard) {
-      // Deep-linked whiteboard contributions open the editor immediately —
-      // MUI parity (`openContributionDialogOnLoad`). The inline preview slot
-      // becomes visible after the user closes the editor.
-      setWhiteboardContributionId(initialContributionId);
-      setWhiteboardEditorOpen(true);
-    } else if (initialType === CalloutContributionType.CollaboraDocument) {
-      // Document responses open their editor directly on load too — same
-      // pattern as Whiteboard (spec FR-012).
-      setDocumentContributionId(initialContributionId);
-      setDocumentEditorOpen(true);
+    if (!open || !initialContributionId) {
+      openedInitialContribution.current = undefined;
+      return;
     }
-    // Other contribution types (Link) don't have a dedicated overlay; the
-    // grid card itself owns the navigation.
-  }, [open, initialContributionId, initialMemoId, initialPostId, initialType, initialResponse]);
+    if (
+      !initialType ||
+      openedInitialContribution.current === initialContributionId ||
+      (initialType === CalloutContributionType.Memo && !initialEntityId)
+    )
+      return;
+    openedInitialContribution.current = initialContributionId;
+    selectContribution(initialType, initialContributionId, initialEntityId);
+  }, [open, initialContributionId, initialType, initialEntityId, selectContribution]);
 
   useEffect(() => {
     if (!open || !memoSigningRestore || consumedSigningRestore.current === memoSigningRestore.attemptId) return;
@@ -521,11 +534,11 @@ function CalloutDetailDialogLayer({
       whiteboard: CalloutContributionType.Whiteboard,
       collabora: CalloutContributionType.CollaboraDocument,
     }[documentKind];
-    if (windowLoading) return;
-    if (
-      (actualContributionType(restoreResponse) ?? initialType) !== restoredType ||
-      initialContributionId !== memoSigningRestore.contributionId
-    ) {
+    const responseType = actualContributionType(restoreResponse) ?? contributionType;
+    const matchesContribution = initialContributionId === memoSigningRestore.contributionId;
+    if (matchesContribution && !restoreResponse && responsesPending && (documentKind === 'memo' || !responseType))
+      return;
+    if (!matchesContribution || responseType !== restoredType) {
       consumedSigningRestore.current = attemptId;
       onMemoSigningRestoreConsumed?.(attemptId);
       return;
@@ -538,8 +551,6 @@ function CalloutDetailDialogLayer({
       setRestoringAttemptId(attemptId);
       return;
     }
-    if (windowLoading) return;
-
     consumedSigningRestore.current = attemptId;
     const restoredMemoId = documentOf(restoreResponse)?.id;
     if (!restoreResponse || restoredMemoId !== documentId) {
@@ -548,21 +559,21 @@ function CalloutDetailDialogLayer({
     }
 
     setRestoringAttemptId(attemptId);
-    setMemoContributionId(restoreResponse.id);
-    setMemoId(restoredMemoId);
+    selectContribution(CalloutContributionType.Memo, restoreResponse.id, restoredMemoId);
     setRefreshAfterSigningAttemptId(refresh);
   }, [
     callout.id,
     callout.framing.memo?.id,
     callout.framing.whiteboard?.id,
     callout.framing.collaboraDocument?.id,
-    initialType,
+    contributionType,
     initialContributionId,
     memoSigningRestore,
     onMemoSigningRestoreConsumed,
     open,
     restoreResponse,
-    windowLoading,
+    responsesPending,
+    selectContribution,
   ]);
 
   const handleRestoredEditorMounted = (focusTarget?: HTMLElement) => {
@@ -701,25 +712,8 @@ function CalloutDetailDialogLayer({
     );
 
   const handleContributionClick = (contributionId: string, clickedEntityId?: string) => {
-    const contributionType = actualContributionType(responses.find(response => response.id === contributionId));
-    if (contributionType === CalloutContributionType.Memo) {
-      setMemoContributionId(contributionId);
-      setMemoId(clickedEntityId);
-    } else if (contributionType === CalloutContributionType.Post) {
-      setPostContributionId(contributionId);
-      setPostId(clickedEntityId);
-    } else if (contributionType === CalloutContributionType.Whiteboard) {
-      // MUI parity (`CalloutContributionPreview` with `openContributionDialogOnLoad`):
-      // clicking a whiteboard card jumps the user straight into the collaborative
-      // editor. The inline preview then becomes visible underneath when the user
-      // closes the editor (since `whiteboardContributionId` stays set).
-      setWhiteboardContributionId(contributionId);
-      setWhiteboardEditorOpen(true);
-    } else if (contributionType === CalloutContributionType.CollaboraDocument) {
-      // Document responses open their editor directly on click, same as Whiteboard (FR-012).
-      setDocumentContributionId(contributionId);
-      setDocumentEditorOpen(true);
-    }
+    const type = actualContributionType(responses.find(response => response.id === contributionId));
+    if (type && type !== CalloutContributionType.Link) selectContribution(type, contributionId, clickedEntityId);
   };
 
   // See `ContributionsSlot` above for why `enabled` is intentionally NOT in this gate.

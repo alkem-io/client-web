@@ -521,7 +521,8 @@ export function FramingEditorConnector({
 
     case 'memo':
       if (mode === 'edit') {
-        if (!editMemoId) return <Loading />;
+        if (!editMemoId && !whiteboardDraft) return <Loading />;
+        const memoId = editMemoId ?? whiteboardDraft?.handle?.whiteboardID;
         return (
           <>
             <div className="p-4 border rounded-xl bg-muted/30 flex items-center justify-between animate-in fade-in">
@@ -540,16 +541,26 @@ export function FramingEditorConnector({
                   <p className="text-caption text-muted-foreground">{t('framing.memoOpenHint')}</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" className="h-8" onClick={() => setMemoDialogOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                disabled={whiteboardDraft?.loading}
+                onClick={async () => {
+                  if (memoId || (await whiteboardDraft?.materialize())) setMemoDialogOpen(true);
+                }}
+              >
                 {t('framing.openMemo')}
               </Button>
             </div>
-            <CrdMemoDialog
-              open={memoDialogOpen}
-              memoId={editMemoId}
-              signingOrigin={calloutId ? { kind: 'framing', calloutId } : undefined}
-              onClose={() => setMemoDialogOpen(false)}
-            />
+            {memoId && (
+              <CrdMemoDialog
+                open={memoDialogOpen}
+                memoId={memoId}
+                signingOrigin={calloutId ? { kind: 'framing', calloutId } : undefined}
+                onClose={() => setMemoDialogOpen(false)}
+              />
+            )}
           </>
         );
       }

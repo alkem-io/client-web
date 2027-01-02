@@ -446,7 +446,22 @@ export const usePostResponses = (
         const next = fetchMoreResult.post;
         if (!next || next.responses.pageInfo.endCursor === after)
           throw new Error('The post response cursor did not advance');
-        return { post: { ...next, responses: appendPage(previous.post?.responses, next.responses) } };
+        const responses = appendPage(previous.post?.responses, next.responses);
+        const liveCount = previous.post?.responses.totalCount;
+        if (
+          channel === PostResponseChannel.Ordinary &&
+          liveCount != null &&
+          liveCount !== connection?.totalCount &&
+          liveCount > (responses.totalCount ?? 0)
+        ) {
+          responses.totalCount = liveCount;
+          responses.pageInfo = {
+            ...responses.pageInfo,
+            endCursor: responses.pageInfo.endCursor ?? after,
+            hasNextPage: liveCount > responses.edges.length,
+          };
+        }
+        return { post: { ...next, responses } };
       },
     });
   useCompletePages(

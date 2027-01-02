@@ -39,6 +39,9 @@ export async function loadCalloutTemplateFormValues(
     id: templateId,
     maskedFraming:
       (framingKind !== 'text' && !framing) || (framing?.__typename === 'SpacesContent' && framing.hasHiddenSpaces),
+    responseTypes: values.responseTypes ?? [],
+    framingCommentsEnabled: values.framingCommentsEnabled,
+    contributionCommentsEnabled: values.contributionCommentsEnabled,
   };
   if (values.whiteboardPreviewServerUrl) {
     const blob = await fetchPreviewImageBlob(values.whiteboardPreviewServerUrl);

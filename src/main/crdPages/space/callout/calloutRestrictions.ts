@@ -70,9 +70,7 @@ export function clampFormValuesToRestrictions(
   }
   if (restrictions.allowedResponseChips && next.responseTypes) {
     const allowed = restrictions.allowedResponseChips;
-    const types = next.responseTypes.filter(type => allowed.includes(type));
-    if (types.length !== next.responseTypes.length) delete next.sourceTemplate;
-    next.responseTypes = types;
+    next.responseTypes = next.responseTypes.filter(type => allowed.includes(type));
   }
   if (restrictions.disableFramingComments) next.framingCommentsEnabled = false;
   if (restrictions.disableContributionComments) next.contributionCommentsEnabled = false;

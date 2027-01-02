@@ -641,9 +641,13 @@ function CalloutFormConnectorInner({
       const onlyOverrides = (Object.keys(values) as (keyof CalloutFormValues)[]).every(
         key => overrides.has(key) || isEqual(values[key], initial[key])
       );
-      const allowedSubset = values.responseTypes.every(type => initial.responseTypes.includes(type));
-      if (onlyOverrides && allowedSubset) {
-        const changedTypes = !isEqual(values.responseTypes, initial.responseTypes);
+      const allowedSubset = values.responseTypes.every(type => selectedTemplate.responseTypes.includes(type));
+      // Copy overrides support the response subset and board settings. Comment changes use the ordinary create path.
+      const preservesComments =
+        values.framingCommentsEnabled === selectedTemplate.framingCommentsEnabled &&
+        values.contributionCommentsEnabled === selectedTemplate.contributionCommentsEnabled;
+      if (onlyOverrides && allowedSubset && preservesComments) {
+        const changedTypes = !isEqual(values.responseTypes, selectedTemplate.responseTypes);
         const changedBoardSettings =
           values.taskBoard &&
           (!isEqual(values.contributorCollection, initial.contributorCollection) ||
@@ -1154,7 +1158,7 @@ function CalloutFormConnectorInner({
                 onPollStatusChange={handlePollStatusChange}
                 whiteboardConfigured={values.whiteboardConfigured}
                 whiteboardTitle={values.title.trim() || t('callout.whiteboard')}
-                whiteboardDraft={framingWhiteboardDraft}
+                whiteboardDraft={values.framingChip === 'whiteboard' ? framingWhiteboardDraft : undefined}
                 whiteboardPreviewImages={values.whiteboardPreviewImages}
                 whiteboardPreviewServerUrl={values.whiteboardPreviewServerUrl}
                 memoMarkdown={values.memoMarkdown}

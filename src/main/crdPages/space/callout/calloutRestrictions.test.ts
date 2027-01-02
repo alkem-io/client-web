@@ -58,6 +58,21 @@ describe('clampFormValuesToRestrictions', () => {
     expect(result.framingCommentsEnabled).toBe(true);
     expect(result.responseTypes?.[0]).toBeUndefined();
   });
+
+  test('a restricted response subset keeps a masked source available for server-side copy', () => {
+    const sourceTemplate = {
+      id: 'template',
+      maskedFraming: true,
+      responseTypes: ['post', 'whiteboard'] as const,
+    };
+    const original = { ...sourceTemplate, responseTypes: [...sourceTemplate.responseTypes] };
+    const clamped = clampFormValuesToRestrictions(
+      { responseTypes: original.responseTypes, sourceTemplate: original },
+      { allowedResponseChips: ['post'] }
+    );
+    expect(clamped.responseTypes).toEqual(['post']);
+    expect(clamped.sourceTemplate).toEqual(original);
+  });
 });
 
 describe('restrictionsForPickedTemplate', () => {

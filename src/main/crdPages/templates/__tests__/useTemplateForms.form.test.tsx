@@ -86,7 +86,7 @@ import { EMPTY_CALLOUT_FORM_VALUES } from '@/main/crdPages/space/hooks/useCrdCal
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import { type TemplateReferenceUpload, type UseTemplateFormsResult, useTemplateForms } from '../useTemplateForms';
 
-function Harness() {
+function Harness({ templateNumber = 1 }: { templateNumber?: number }) {
   const forms = useTemplateForms({ templatesSetId: 'templates-set-1', scopeId: 'catalogue-1' });
   return (
     <>
@@ -94,8 +94,8 @@ function Harness() {
         type="button"
         onClick={() =>
           forms.openEditCallout(
-            'template-1',
-            'callout-1',
+            `template-${templateNumber}`,
+            `callout-${templateNumber}`,
             { name: 'Sign-up', description: 'Sign-up template', tags: [] },
             {
               ...EMPTY_CALLOUT_FORM_VALUES,
@@ -154,6 +154,28 @@ describe('useTemplateForms — editing a Form template', () => {
     await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
     expect(harness.updateTemplate).toHaveBeenCalledOnce();
     expect(harness.notify).not.toHaveBeenCalled();
+  });
+
+  it('compares each edited template with its own prefilled body', async () => {
+    const { rerender } = render(<Harness />);
+    const edit = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open form template' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit question' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+    };
+    await edit();
+    rerender(<Harness templateNumber={2} />);
+    await edit();
+    expect(harness.updateCalloutTemplate).toHaveBeenCalledTimes(2);
+    expect(harness.updateCalloutTemplate).toHaveBeenLastCalledWith({
+      variables: expect.objectContaining({
+        id: 'callout-2',
+        responseDefaults: expect.objectContaining({
+          questions: [expect.objectContaining({ prompt: 'Your full name' })],
+        }),
+      }),
+    });
   });
 });
 
