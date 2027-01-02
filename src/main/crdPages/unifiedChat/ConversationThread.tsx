@@ -1,16 +1,26 @@
 import { isEqualWith } from 'lodash-es';
 import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
-import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
+import { type ChatThreadHandle, ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
+import { useChatPaste } from './attachments/useChatPaste';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
+import { useVoiceMessage } from './useVoiceMessage';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'onEdit' | 'editTarget' | 'onCancelEdit' | 'draft'
+  | 'ref'
+  | 'onSendMessage'
+  | 'onReply'
+  | 'replyTarget'
+  | 'onCancelReply'
+  | 'onEdit'
+  | 'editTarget'
+  | 'onCancelEdit'
+  | 'draft'
 > & {
   conversationId: string;
   roomId: string | undefined;
@@ -18,8 +28,8 @@ type Props = Omit<
   /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
   canReply?: boolean;
   /**
-   * `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes
-   * it an edit, and `alreadyMentioned` names the people the edited message mentions already.
+   * `replyToEventId` rides only on a text send; an attachment send, captioned or not, carries no reply.
+   * `replacesEventId` makes it an edit, and `alreadyMentioned` names the people the edited message mentions already.
    */
   sendEvent: (
     ...args: [
@@ -59,6 +69,9 @@ export function ConversationThread({
   attachmentsAllowed,
   canReply,
   sendEvent,
+  // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
+  // a link back to the platform signed out, so in the app those stay in the WebView.
+  newTabLinks = isAppMode() ? 'external' : 'all',
   ...view
 }: Props) {
   const { getDraft, setDraft, clearDraft } = useConversationDrafts();
@@ -69,8 +82,15 @@ export function ConversationThread({
   const { storageConfig } = useConversationStorageConfig(attachmentsAllowed ? conversationId : undefined);
   const files = useConversationAttachments(
     attachmentsAllowed ? storageConfig : undefined,
-    roomId ? { roomID: roomId } : undefined
+    roomId ? { roomID: roomId } : undefined,
+    { textWithAttachment: true }
   );
+  const voice = useVoiceMessage({
+    onRecorded: (file, meta) => {
+      void files.sendVoice(file, meta, sendEvent);
+    },
+    onUnavailable: files.reportMicUnavailable,
+  });
   const [replyToEventId, setReplyToEventId] = useState<string>();
   // Counts the reader's own choices of what to reply to, cancelling included.
   const replyChoices = useRef(0);
@@ -104,11 +124,12 @@ export function ConversationThread({
     view.onDraftChange?.(getDraft(conversationId) ?? '');
   };
 
-  // The draft and the reply leave the composer together and, when the send is not confirmed, come back
-  // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
+  // The draft, sent on its own or as the caption of a file, and the reply leave the composer together and,
+  // when the send is not confirmed, come back together, unless the reader has chosen or cancelled a reply since: that later choice stands.
   // A promise chain rather than `try`/`finally`: React Compiler skips a component that has one.
   const sendWithDraft = (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
-    if (attachmentUpload) return sendEvent(text, attachmentUpload);
+    // A file without a caption leaves the draft alone: the text went with an earlier file, or there was none.
+    if (attachmentUpload && !text) return sendEvent(text, attachmentUpload);
     clearDraft(conversationId);
     setReplyToEventId(undefined);
     const choicesAtSend = replyChoices.current;
@@ -116,7 +137,7 @@ export function ConversationThread({
       setDraft(conversationId, text);
       if (replyChoices.current === choicesAtSend) setReplyToEventId(sentReplyId);
     };
-    return sendEvent(text, undefined, sentReplyId).then(
+    return sendEvent(text, attachmentUpload, sentReplyId).then(
       confirmed => {
         if (!confirmed) restore();
         return confirmed;
@@ -127,14 +148,18 @@ export function ConversationThread({
       }
     );
   };
+  const isSending = view.isSending || files.isSending;
+  const thread = useRef<ChatThreadHandle>(null);
+  const takesFiles = files.enabled && !editTarget && !isSending && !view.isAwaitingGuidanceResponse;
+  useChatPaste(thread, takesFiles ? files.attachFiles : undefined);
+
   return (
     <ChatThreadView
       {...view}
+      ref={thread}
       messages={shown}
-      // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
-      // a link back to the platform signed out, so in the app those stay in the WebView.
-      newTabLinks={isAppMode() ? 'external' : 'all'}
-      isSending={view.isSending || files.isSending}
+      newTabLinks={newTabLinks}
+      isSending={isSending}
       onReply={
         replyEnabled
           ? messageId => {
@@ -145,7 +170,8 @@ export function ConversationThread({
       }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      onEdit={replyEnabled ? chooseEdit : undefined}
+      // Not while recording or sending: an open edit hides the line that says a voice message failed to send.
+      onEdit={replyEnabled && voice.startedAt === undefined && !files.isSending ? chooseEdit : undefined}
       editTarget={editTarget}
       onCancelEdit={leaveEdit}
       draft={editTarget ? editing?.text : getDraft(conversationId)}
@@ -179,6 +205,19 @@ export function ConversationThread({
       onRemoveAttachment={files.removeAttachment}
       attachmentError={files.error}
       acceptMimeTypes={files.accept}
+      onStartVoiceMessage={
+        voice.supported
+          ? () => {
+              files.clearError();
+              void voice.start();
+            }
+          : undefined
+      }
+      voiceRecording={
+        voice.startedAt === undefined
+          ? undefined
+          : { startedAt: voice.startedAt, isSending: voice.isSending, onCancel: voice.cancel, onSend: voice.finish }
+      }
     />
   );
 }

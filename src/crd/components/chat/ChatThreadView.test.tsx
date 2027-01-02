@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -8,6 +9,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/crd/primitives/avatar');
 
+const { ChatPanel } = await import('./ChatPanel');
 const { ChatThreadView } = await import('./ChatThreadView');
 
 const NOW = new Date(2026, 9, 14, 15, 0);
@@ -45,6 +47,30 @@ const renderThread = (messages: ChatMessage[], conversation: ChatThreadHeader = 
     />
   );
 
+const optionsButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'thread.messageOptions' });
+
+const openOptions = (row: HTMLElement) => {
+  fireEvent.click(within(row).getByRole('button', { name: 'thread.messageOptions' }));
+  return screen.getByRole('menu');
+};
+
+/** The names of the actions in the message's menu, which is closed again; none without a menu. */
+const optionsOf = (row: HTMLElement) => {
+  if (!optionsButtonIn(row)) return [];
+  const menu = openOptions(row);
+  const names = within(menu)
+    .getAllByRole('menuitem')
+    .map(item => item.textContent);
+  fireEvent.keyDown(menu, { key: 'Escape' });
+  return names;
+};
+
+const chooseOption = (row: HTMLElement, name: string) =>
+  fireEvent.click(within(openOptions(row)).getByRole('menuitem', { name }));
+
+/** Past the focus handling of a menu or dialog, which runs a tick after it closes. */
+const afterClose = () => act(() => new Promise(resolve => setTimeout(resolve, 20)));
+
 // Visible text of an element, leaving out screen-reader-only and aria-hidden parts.
 const rowFor = (content: string) => screen.getByText(content).closest('[data-chat-message]') as HTMLElement;
 
@@ -74,6 +100,11 @@ class TestPointerEvent extends MouseEvent {
   }
 }
 
+const tap = (element: HTMLElement) => {
+  fireEvent.pointerUp(element, { pointerType: 'touch' });
+  fireEvent.click(element);
+};
+
 beforeEach(() => {
   vi.stubGlobal('PointerEvent', TestPointerEvent);
   seq = 0;
@@ -94,6 +125,108 @@ describe('ChatThreadView — composer', () => {
     const box = screen.getByRole('textbox');
     expect(box).toHaveAttribute('placeholder', 'thread.messagePlaceholder');
     expect(box).toHaveAccessibleName('thread.messagePlaceholder');
+  });
+
+  test('shows the recording bar in place of the composer while recording', () => {
+    const onStartVoiceMessage = vi.fn();
+    const onCancelReply = vi.fn();
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    const target = msg(at(14, 9, 0), { isOwn: true });
+    const props = {
+      messages: [target],
+      messagesLoading: false,
+      onSendMessage: vi.fn(),
+      attachmentsEnabled: true,
+      onStartVoiceMessage,
+      onCancelReply,
+    };
+    const { rerender } = render(<ChatThreadView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'comments.attachments.recordVoice' }));
+    expect(onStartVoiceMessage).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} editTarget={target} />);
+    expect(screen.queryByRole('button', { name: 'comments.attachments.recordVoice' })).not.toBeInTheDocument();
+
+    const pressEscapeOnBar = () => {
+      const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        screen.getByRole('button', { name: 'voice.send' }).dispatchEvent(escapeKey);
+      });
+      expect(escapeKey.defaultPrevented).toBe(true);
+    };
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} />);
+    expect(screen.getByRole('button', { name: 'voice.cancel' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} replyTarget={target} />);
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    expect(onCancelReply).not.toHaveBeenCalled();
+
+    rerender(<ChatThreadView {...props} />);
+    expect(screen.queryByRole('button', { name: 'voice.send' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  test('Escape cancels a recording from anywhere but a text field elsewhere on the page', () => {
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <button type="button">Chat options</button>
+        <input type="range" aria-label="seek" />
+        <ChatThreadView
+          messages={[msg(at(14, 9, 0))]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={voiceRecording}
+        />
+      </>
+    );
+    // `fireEvent` answers false when the key was claimed. After a click on plain text the body has the focus.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+    // The panel's header holds the focus after one of its menus closes.
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Chat options' }), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })).toBe(true);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    // Seeking in another voice message leaves the focus on its slider, which is no text field.
+    expect(fireEvent.keyDown(screen.getByLabelText('seek'), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(3);
+  });
+
+  test('an overlay opened over the chat takes Escape before a recording does', () => {
+    const onCancel = vi.fn();
+    render(
+      <>
+        <ChatThreadView
+          messages={[]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={{ startedAt: NOW.getTime(), onCancel, onSend: vi.fn() }}
+        />
+        <div role="dialog" aria-modal="true" aria-label="Search" />
+      </>
+    );
+    // Left unclaimed, so the overlay's own listener, added after the recording's, still gets it.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  test('a recording that ends while the user works elsewhere leaves their focus alone', () => {
+    const view = (voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void }) => (
+      <>
+        <input aria-label="elsewhere" />
+        <ChatThreadView messages={[]} messagesLoading={false} onSendMessage={vi.fn()} voiceRecording={voiceRecording} />
+      </>
+    );
+    const { rerender } = render(view({ startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() }));
+    screen.getByLabelText('elsewhere').focus();
+    rerender(view());
+    expect(screen.getByLabelText('elsewhere')).toHaveFocus();
   });
 });
 
@@ -177,46 +310,129 @@ describe('ChatThreadView — exact time on demand', () => {
     expect(revealedTime()).toBeNull();
     expect(trigger()).toHaveClass('[@media(hover:none)]:hidden');
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(revealedTime()).toHaveTextContent('Today, 09:12');
     expect(trigger()).not.toHaveClass('[@media(hover:none)]:hidden');
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(revealedTime()).toBeNull();
 
     // A real tap lands on the bubble (the tooltip trigger), not the row around it.
     const bubble = screen.getByText('message 1').closest('[tabindex="0"]') as HTMLElement;
     expect(bubble).not.toBe(row);
-    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
+    tap(bubble);
     expect(revealedTime()).toHaveTextContent('Today, 09:12');
-    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
+    tap(bubble);
     expect(revealedTime()).toBeNull();
+  });
+
+  test('a tap shows the actions only with its click, which would otherwise press the one under the finger', () => {
+    renderThread([msg(at(14, 9, 12))]);
+    const row = rowFor('message 1');
+    const trigger = within(row).getByRole('button', { name: 'thread.addReaction' });
+    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    expect(trigger).toHaveClass('[@media(hover:none)]:hidden');
+    fireEvent.click(row);
+    expect(trigger).not.toHaveClass('[@media(hover:none)]:hidden');
   });
 
   test('a mouse click does not toggle the time (hover covers it)', () => {
     renderThread([msg(at(14, 9, 12))]);
     const row = rowFor('message 1');
     fireEvent.pointerUp(row, { pointerType: 'mouse' });
+    fireEvent.click(row);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 
   test('a tap inside the emoji picker, which is portalled out of the message, keeps the message revealed', () => {
     renderThread([msg(at(14, 9, 12))]);
     const row = rowFor('message 1');
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     fireEvent.click(within(row).getByRole('button', { name: 'thread.addReaction' }));
     const picker = screen.getByRole('dialog');
     expect(row).not.toContainElement(picker);
 
-    fireEvent.pointerUp(picker, { pointerType: 'touch' });
+    tap(picker);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent('Today, 09:12');
+  });
+
+  test("a tap on an own message's menu button or in its menu does not toggle the time", () => {
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={[msg(at(14, 9, 12), { isOwn: true })]}
+        messagesLoading={false}
+        onReply={vi.fn()}
+      />
+    );
+    const row = rowFor('message 1');
+    tap(optionsButtonIn(row) as HTMLElement);
+    tap(within(openOptions(row)).getByRole('menuitem'));
+    expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
   });
 
   test("a tap on the message's own buttons does not toggle the time", () => {
     renderThread([msg(at(14, 9, 12), { reactions: [{ emoji: '👍', count: 1, hasReacted: false }] })]);
     const row = rowFor('message 1');
-    fireEvent.pointerUp(within(row).getByRole('button', { name: /^👍/ }), { pointerType: 'touch' });
+    tap(within(row).getByRole('button', { name: /^👍/ }));
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
+  });
+
+  // The native player's controls live in its shadow root, so their taps target the <audio>.
+  test('a tap on a voice player does not toggle the time', () => {
+    const voice = {
+      id: 'att-voice',
+      url: 'https://alkem.io/storage/document/voice-1',
+      displayName: 'Voice message',
+      mimeType: 'audio/ogg',
+      voice: { durationMs: 7300, waveform: [] },
+    };
+    const { container } = renderThread([msg(at(14, 9, 12), { content: 'Voice message', attachments: [voice] })]);
+    const row = container.querySelector('[data-chat-message]') as HTMLElement;
+    fireEvent.pointerUp(within(row).getByRole('slider'), { pointerType: 'touch' });
+    fireEvent.pointerUp(within(row).getByRole('button', { name: 'messageAttachments.playVoice' }), {
+      pointerType: 'touch',
+    });
+    expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
+  });
+});
+
+describe('ChatThreadView — voice messages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('starting one voice message pauses the other, and no other sound on the page', () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.play(this);
+      return Promise.resolve();
+    });
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+      fireEvent.pause(this);
+    });
+    const call = document.body.appendChild(document.createElement('audio'));
+    const voiceMessage = (id: string) =>
+      msg(at(14, 9, 12), {
+        attachments: [
+          {
+            id,
+            url: `https://alkem.io/storage/document/${id}`,
+            displayName: 'Voice message.ogg',
+            mimeType: 'audio/ogg',
+            voice: { durationMs: 7300, waveform: [] },
+          },
+        ],
+      });
+    renderThread([voiceMessage('voice-1'), voiceMessage('voice-2')]);
+    const playButtons = () => screen.queryAllByRole('button', { name: 'messageAttachments.playVoice' });
+
+    fireEvent.click(playButtons()[0]);
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(playButtons()[0]);
+    expect(screen.getAllByRole('button', { name: 'messageAttachments.pauseVoice' })).toHaveLength(1);
+    expect(playButtons()).toHaveLength(1);
+    expect(pause.mock.contexts).not.toContain(call);
+    call.remove();
   });
 });
 
@@ -362,6 +578,14 @@ describe('ChatThreadView — replies', () => {
     expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
   });
 
+  test('Reply in the menu of an own message leaves the focus in the composer', async () => {
+    const { onReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'mine', isOwn: true })]);
+    chooseOption(rowFor('mine'), 'reply.action');
+    await afterClose();
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   test('the message being replied to shows above the composer, and sending passes the text alone', () => {
     const question = msg(at(14, 9, 0), { content: 'the question' });
     const { onSendMessage, send } = renderReplyThread([question], { replyTarget: question });
@@ -408,6 +632,37 @@ describe('ChatThreadView — replies', () => {
     });
     expect(onCancelReply).not.toHaveBeenCalled();
     expect(escapeKey.defaultPrevented).toBe(false);
+  });
+
+  test('inside a dialog, Escape in the composer cancels the reply and leaves the dialog open', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const onCancelReply = vi.fn();
+    const onOpenChange = vi.fn();
+    const thread = (replyTarget?: ChatMessage) => (
+      <Dialog open={true} onOpenChange={onOpenChange}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Call</DialogTitle>
+          <ChatThreadView
+            messages={[question]}
+            messagesLoading={false}
+            onSendMessage={vi.fn()}
+            replyTarget={replyTarget}
+            onCancelReply={onCancelReply}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(thread(question));
+    act(() => screen.getByRole('textbox').focus());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // With no reply under way, Escape is the dialog's again.
+    rerender(thread());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   test('no Reply unless the consumer takes replies', () => {
@@ -483,7 +738,6 @@ describe('ChatThreadView — edits', () => {
     return { onSendMessage, onEdit, onCancelEdit };
   };
   const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
-  const editButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'edit.action' });
 
   test('offers Edit only on own sent text messages', () => {
     renderEditThread([
@@ -493,12 +747,8 @@ describe('ChatThreadView — edits', () => {
       msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
       msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
     ]);
-    expect(editButtonIn(rowFor('mine'))).toBeInTheDocument();
-    expect(editButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
-    expect(editButtonIn(rowFor('mine with a file'))).not.toBeInTheDocument();
-    expect(editButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
-    expect(editButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'edit.action' })).toHaveLength(1);
+    expect(optionsOf(rowFor('mine'))).toEqual(['edit.action']);
+    expect(screen.getAllByRole('button', { name: 'thread.messageOptions' })).toHaveLength(1);
   });
 
   test('edit mode shows the banner, labels the send control Save and hides attachments', () => {
@@ -534,14 +784,17 @@ describe('ChatThreadView — edits', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 
-  test('Escape cancels the edit without closing the panel', () => {
+  test('Edit in the menu leaves the focus in the composer', async () => {
     const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onEdit } = renderEditThread([mine]);
-    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'edit.action' }));
+    chooseOption(rowFor('mine'), 'edit.action');
+    await afterClose();
     expect(onEdit).toHaveBeenCalledExactlyOnceWith(mine.id);
-    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
 
-    cleanup();
+  test('Escape cancels the edit without closing the panel', () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onCancelEdit } = renderEditThread([mine], { editTarget: mine });
     const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     act(() => {
@@ -567,7 +820,7 @@ describe('ChatThreadView — edits', () => {
     });
     expect(await screen.findByRole('tooltip')).toHaveTextContent(exactTime);
 
-    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    tap(row);
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent(exactTime);
 
     expect(rowFor('plain one')).not.toHaveTextContent('edit.editedAt');
@@ -576,7 +829,6 @@ describe('ChatThreadView — edits', () => {
 
 describe('ChatThreadView — deletes', () => {
   const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
-  const deleteButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'delete.action' });
   const renderDeleteThread = (messages: ChatMessage[]) => {
     const onDelete = vi.fn();
     render(
@@ -603,28 +855,25 @@ describe('ChatThreadView — deletes', () => {
       msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
       msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
     ]);
-    expect(deleteButtonIn(rowFor('mine'))).toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('mine with a file'))).toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
-    expect(deleteButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'delete.action' })).toHaveLength(2);
+    expect(optionsOf(rowFor('mine'))).toEqual(['reply.action', 'edit.action', 'delete.action']);
+    expect(optionsOf(rowFor('mine with a file'))).toEqual(['reply.action', 'delete.action']);
+    expect(screen.getAllByRole('button', { name: 'thread.messageOptions' })).toHaveLength(2);
   });
 
-  test('Cancel does not delete and returns focus to Delete; Confirm deletes once', async () => {
+  test('Cancel does not delete and returns the focus to the menu button; Confirm deletes once', async () => {
     const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onDelete } = renderDeleteThread([mine]);
 
-    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
-    deleteButton.focus();
-    fireEvent.click(deleteButton);
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' }));
+    chooseOption(rowFor('mine'), 'delete.action');
+    await afterClose();
+    const cancel = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onDelete).not.toHaveBeenCalled();
-    // Focus goes back to the Delete button the dialog was opened from.
-    await waitFor(() => expect(deleteButton).toHaveFocus());
+    await waitFor(() => expect(optionsButtonIn(rowFor('mine'))).toHaveFocus());
 
-    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
+    chooseOption(rowFor('mine'), 'delete.action');
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('delete.confirmTitle');
     expect(dialog).toHaveTextContent('delete.confirmBody');
@@ -678,14 +927,9 @@ describe('ChatThreadView — deletes', () => {
     rerender(<Host gone={[other.id]} />);
     expect(screen.getByText('delete.deleted')).not.toHaveFocus();
 
-    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
-    deleteButton.focus();
-    fireEvent.click(deleteButton);
+    chooseOption(rowFor('mine'), 'delete.action');
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.confirm' }));
-    // Past the dialog's own focus handling, which runs a tick after it closes.
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 20));
-    });
+    await afterClose();
     expect(screen.getAllByText('delete.deleted')[0]).toHaveFocus();
   });
 
@@ -747,5 +991,68 @@ describe('ChatThreadView — seen', () => {
 
     rerender(threadSeenAt('second'));
     expect(rowFor('second')).toContainElement(screen.getByText('seen.label'));
+  });
+});
+
+describe('ChatThreadView — focus on opening', () => {
+  const thread = () => (
+    <ChatThreadView
+      conversation={direct}
+      messages={[msg(at(14, 9, 0), { id: 'hello', content: 'hello' })]}
+      messagesLoading={false}
+      onSendMessage={vi.fn()}
+    />
+  );
+  const nextFrame = () => act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+
+  test('opening a conversation moves the focus into it, but not to the composer', async () => {
+    const { container } = render(thread());
+    await nextFrame();
+    expect(container.firstElementChild).toHaveFocus();
+  });
+
+  test('closing a chat that opened straight into a conversation returns the focus to its opener', async () => {
+    const page = (open: boolean) => (
+      <>
+        <button type="button">Message</button>
+        <ChatPanel
+          open={open}
+          title="Ada"
+          onClose={vi.fn()}
+          closeLabel="Close"
+          backLabel="Back"
+          muteSoundLabel="Mute"
+          unmuteSoundLabel="Unmute"
+          expandLabel="Expand"
+          collapseLabel="Collapse"
+        >
+          {thread()}
+        </ChatPanel>
+      </>
+    );
+    const { rerender } = render(page(false));
+    const opener = screen.getByRole('button', { name: 'Message' });
+    act(() => opener.focus());
+    rerender(page(true));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Ada' })).toContainElement(document.activeElement as HTMLElement)
+    );
+    rerender(page(false));
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  test('a conversation that opens while someone types elsewhere does not take the focus', async () => {
+    const page = (open: boolean) => (
+      <>
+        <textarea aria-label="comment" />
+        {open && thread()}
+      </>
+    );
+    const { rerender } = render(page(false));
+    const comment = screen.getByRole('textbox', { name: 'comment' });
+    act(() => comment.focus());
+    rerender(page(true));
+    await nextFrame();
+    expect(comment).toHaveFocus();
   });
 });

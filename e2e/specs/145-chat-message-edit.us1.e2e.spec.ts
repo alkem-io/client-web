@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { type Browser, type BrowserContextOptions, type Locator, type Page, expect, test } from '@playwright/test';
+import { closeMessageMenu, messageMenuButton, messageMenuItem, pickFromMessageMenu } from '../fixtures/chatMessage';
 import { LoginPage } from '../fixtures/loginPage';
 
 /**
@@ -9,8 +10,9 @@ import { LoginPage } from '../fixtures/loginPage';
  * Walks US1-AS1..AS10 in a 1:1 (sender <-> reader) and a group (sender, reader, third) of the chat popup:
  *  probe The edit chunk is served: a raw valid edit answers 200 with an event_id, a blank one 400
  *       M_INVALID_PARAM 'empty replacement' (a 200 there means a develop Core is serving).
- *  AS1  Edit is offered on my own sent text message only (hover, and tap on touch); not on someone else's
- *       message, not on an attachment-only message, and nothing offers it while a send is in flight.
+ *  AS1  Edit is offered in the menu of my own sent text message only (hover, and tap on touch); someone else's
+ *       message has no menu, an attachment-only message's menu has no Edit, and there is no menu while a send
+ *       is in flight.
  *  AS2  Edit mode: the composer holds the text (a mention included), banner "Editing message" + "Cancel
  *       editing", no attach control, the send control is "Save" (title "Save", check icon).
  *  AS3  Enter saves: the message reads the new text in the same place with an "Edited" label.
@@ -177,7 +179,7 @@ async function hover(page: Page, row: Locator) {
 
 async function chooseEditOn(page: Page, row: Locator) {
   await hover(page, row);
-  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await pickFromMessageMenu(row, 'Edit');
   await expect(banner(page)).toBeVisible();
 }
 const chooseEdit = (page: Page, body: string) => chooseEditOn(page, messageRow(page, body));
@@ -268,6 +270,8 @@ test('probe: the edit chunk is served', async () => {
   const probe = text('probe');
   const probeOk = text('probe ok');
   await send(sender.page, probe);
+  // The row first shows with a local id, until the server has answered.
+  await expect(messageRow(sender.page, probe)).toHaveAttribute('data-message-id', /^\$/);
   const id = (await messageRow(sender.page, probe).getAttribute('data-message-id')) ?? '';
   const room = roomPathOf(sender, probe);
   const ok = await rawMatrix(sender, 'PUT', `${room}/send/m.room.message/probe-ok-${RUN}`, {
@@ -296,24 +300,27 @@ test('AS1: Edit is offered on my own sent text message only', async ({ browser }
   for (const kind of KINDS) {
     await open.sender(kind);
     const own = messageRow(sender.page, HELO);
-    const edit = own.getByRole('button', { name: 'Edit', exact: true });
+    const menu = messageMenuButton(own);
     await sender.page.mouse.move(0, 0);
-    await expect(edit).toHaveCSS('opacity', '0');
+    await expect(menu).toHaveCSS('opacity', '0');
     await hover(sender.page, own);
-    await expect(edit).toHaveCSS('opacity', '1');
-    await evidence(sender.page, `AS1-${kind}-own-hover-edit`);
+    await expect(menu).toHaveCSS('opacity', '1');
+    await menu.click();
+    await expect(messageMenuItem(own, 'Edit')).toBeVisible();
+    await evidence(sender.page, `AS1-${kind}-own-menu-edit`);
+    await closeMessageMenu(sender.page);
     const other = messageRow(sender.page, WHICH);
     await hover(sender.page, other);
     await expect(other.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(1);
-    await expect(other.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await expect(messageMenuButton(other)).toHaveCount(0);
     await evidence(sender.page, `AS1-${kind}-other-hover-no-edit`);
     await open.reader(kind);
     const peer = messageRow(reader.page, HELO);
     await hover(reader.page, peer);
     await expect(peer.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(1);
-    await expect(peer.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await expect(messageMenuButton(peer)).toHaveCount(0);
     await evidence(reader.page, `AS1-${kind}-peer-view-no-edit`);
-    seen.push(`${kind}: own row Edit opacity 0->1 on hover; peer's row in sender view has Reply, 0 Edit; sender's row in reader view has Reply, 0 Edit`);
+    seen.push(`${kind}: own row's menu button opacity 0->1 on hover, its menu has Edit; peer's row in sender view has Reply, no menu; sender's row in reader view has Reply, no menu`);
   }
 
   // A send in flight: nothing offers Edit until the server accepted it.
@@ -334,7 +341,7 @@ test('AS1: Edit is offered on my own sent text message only', async ({ browser }
     pendingSeen = await pending.count();
     if (pendingSeen) {
       await pending.last().hover();
-      await expect(pending.last().getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+      await expect(messageMenuButton(pending.last())).toHaveCount(0);
     }
     await evidence(sender.page, 'AS1-pending-in-flight');
   } finally {
@@ -344,8 +351,10 @@ test('AS1: Edit is offered on my own sent text message only', async ({ browser }
   await expect(sent).toBeVisible();
   await sender.page.unroute('**/send/m.room.message/**');
   await hover(sender.page, sent);
-  await expect(sent.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1);
-  seen.push(`send held in flight: ${pendingSeen} pending row(s) rendered, 0 Edit; after release the row offers 1 Edit (control)`);
+  await messageMenuButton(sent).click();
+  await expect(messageMenuItem(sent, 'Edit')).toBeVisible();
+  await closeMessageMenu(sender.page);
+  seen.push(`send held in flight: ${pendingSeen} pending row(s) rendered, no menu; after release the row's menu has Edit (control)`);
 
   // An attachment-only message.
   const rows = panel(sender.page).locator('[data-message-id]');
@@ -356,20 +365,23 @@ test('AS1: Edit is offered on my own sent text message only', async ({ browser }
   await expect(rows).toHaveCount(before + 1, { timeout: 30_000 });
   const attachmentRow = rows.last();
   await attachmentRow.hover();
-  await expect(attachmentRow.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(1);
-  await expect(attachmentRow.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+  await messageMenuButton(attachmentRow).click();
+  await expect(messageMenuItem(attachmentRow, 'Reply')).toBeVisible();
+  await expect(messageMenuItem(attachmentRow, 'Edit')).toHaveCount(0);
   await evidence(sender.page, 'AS1-attachment-no-edit');
-  seen.push('attachment-only message: hover shows Reply, 0 Edit');
+  await closeMessageMenu(sender.page);
+  seen.push('attachment-only message: its menu has Reply, 0 Edit');
 
-  // Touch: a tap reveals the Edit action.
+  // Touch: a tap reveals the menu that holds Edit.
   const touch = await signIn(browser, SENDER.email, TOUCH);
   try {
     await openConversation(touch.page, [READER.name]);
     const row = messageRow(touch.page, HELO);
     await row.locator('.text-body').first().tap();
-    await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    await messageMenuButton(row).tap();
+    await expect(messageMenuItem(row, 'Edit')).toBeVisible();
     await evidence(touch.page, 'AS1-touch-tap-edit-visible');
-    seen.push('touch (hasTouch, isMobile, 390x844): tap on own message shows a visible Edit');
+    seen.push('touch (hasTouch, isMobile, 390x844): tap on own message shows its menu button, a tap on that a visible Edit');
   } finally {
     await touch.close();
   }
@@ -675,8 +687,8 @@ test('AS9: a reply whose edited original is not loaded quotes the edited text', 
   const late = text('late reply');
   await open.sender(GROUP);
   await send(sender.page, quoteMe);
+  await expect(messageRow(sender.page, quoteMe)).toHaveAttribute('data-message-id', /^\$/);
   const originalId = (await messageRow(sender.page, quoteMe).getAttribute('data-message-id')) ?? '';
-  expect(originalId).toMatch(/^\$/);
   await chooseEdit(sender.page, quoteMe);
   await composer(sender.page).fill(quoted);
   await composer(sender.page).press('Enter');

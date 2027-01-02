@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -187,6 +187,24 @@ describe('CommentInput refocusAfterSubmit', () => {
   });
 });
 
+// jsdom moves the focus in one step, so it does not have the gap in which a dialog takes the focus back when a node
+// is removed. e2e/specs/commentBoxFocus.e2e.spec.ts checks the result with Tab and clicks.
+test('mentions: leaving a field with text removes nothing until the next control has the focus', async () => {
+  render(<CommentInput onSubmit={vi.fn()} mentionSearch={vi.fn()} />);
+  await userEvent.type(getTextarea(), 'Hello');
+  const next = screen.getByRole('button', { name: 'comments.send' });
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.body, { childList: true, subtree: true });
+  const removed = () => observer.takeRecords().some(({ removedNodes }) => removedNodes.length > 0);
+
+  fireEvent.focusOut(getTextarea(), { relatedTarget: next });
+  expect(removed()).toBe(false);
+
+  act(() => next.focus());
+  expect(removed()).toBe(true);
+  observer.disconnect();
+});
+
 // A natively disabled field loses focus in a browser, which on a phone drops
 // the on-screen keyboard. jsdom does not blur on disable, so the attribute
 // itself is what is asserted.
@@ -357,6 +375,24 @@ describe('CommentInput attachments', () => {
   test('surfaces a validation/upload error as an alert', () => {
     render(<CommentInput onSubmit={vi.fn()} attachmentsEnabled={true} attachmentError="Too big" />);
     expect(screen.getByRole('alert')).toHaveTextContent('Too big');
+  });
+
+  test('shows the microphone beside the attach control only when onStartVoiceMessage is given', () => {
+    const queryMicrophone = () => screen.queryByRole('button', { name: 'comments.attachments.recordVoice' });
+    const onStartVoiceMessage = vi.fn();
+    const props = { onSubmit: vi.fn(), attachmentsEnabled: true };
+    const { rerender } = render(<CommentInput {...props} />);
+    expect(queryMicrophone()).not.toBeInTheDocument();
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} />);
+    fireEvent.click(screen.getByRole('button', { name: 'comments.attachments.recordVoice' }));
+    expect(onStartVoiceMessage).toHaveBeenCalledTimes(1);
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} disabled={true} />);
+    expect(queryMicrophone()).toBeDisabled();
+
+    rerender(<CommentInput {...props} onStartVoiceMessage={onStartVoiceMessage} attachmentsEnabled={false} />);
+    expect(queryMicrophone()).not.toBeInTheDocument();
   });
 
   describe('a failed attachment remains available for explicit retry', () => {

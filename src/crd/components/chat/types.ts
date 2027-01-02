@@ -44,6 +44,8 @@ export type ChatListItem = {
    *  media-only message has no `lastMessagePreview`, so the row falls back to
    *  an attachment label instead of rendering a blank line. */
   lastMessageAttachmentCount?: number;
+  /** The last message is a voice message: the preview line says so instead of showing its file name. */
+  lastMessageIsVoice?: boolean;
   /** The last entry is a call: the preview line says what became of it. */
   lastMessageCall?: ChatCallKind;
   /** Unsent text for this conversation — shown instead of `lastMessagePreview`. */
@@ -99,6 +101,8 @@ export type ChatMessage = {
     id: string;
     authorName?: string;
     excerpt?: string;
+    /** The quoted message is a voice message: named as one, without an excerpt. */
+    isVoice?: boolean;
     /** The quoted message as HTML with the people it mentions, when it was sent in that form. */
     formattedBody?: string;
     mentions?: MessageMentions;

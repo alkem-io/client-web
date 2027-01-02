@@ -155,13 +155,35 @@ describe('where the focus can be', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  test('not the chat panel beside the dialog', () => {
+  test('not the dialog itself, right after a popover opened from a part that keeps its own key', async () => {
     const onSubmit = vi.fn();
     render(
+      <FormDialog onSubmit={onSubmit}>
+        <div data-dialog-submit-ignore="">
+          <Popover>
+            <PopoverTrigger>Open popover</PopoverTrigger>
+            <PopoverContent>
+              <input aria-label="Popover field" />
+            </PopoverContent>
+          </Popover>
+        </div>
+      </FormDialog>
+    );
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Open popover' }));
+    await userEvent.click(screen.getByLabelText('Popover field'));
+
+    fireEvent.keyDown(dialog, ctrlEnter);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('not the chat panel above the dialog', () => {
+    const onSubmit = vi.fn();
+    const chat = (open: boolean) => (
       <>
         <FormDialog onSubmit={onSubmit} />
         <ChatPanel
-          open={true}
+          open={open}
           title="Chat"
           onClose={vi.fn()}
           closeLabel="Close"
@@ -175,7 +197,17 @@ describe('where the focus can be', () => {
         </ChatPanel>
       </>
     );
+    // Opened after the dialog, the panel pauses its focus trap.
+    const { rerender } = render(chat(false));
+    rerender(chat(true));
     fireEvent.keyDown(screen.getByLabelText('Chat field'), ctrlEnter);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // A chat button that disappears on its own click, such as Back, drops the focus onto the page.
+    screen.getByLabelText('Chat field').focus();
+    fireEvent.keyDown(document.body, ctrlEnter);
+    // A comment field with text in the dialog sends the focus to the dialog, not to what was clicked in the chat.
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Form' }), ctrlEnter);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
@@ -394,22 +426,53 @@ describe('one press has one effect', () => {
     };
 
     test.each(['Comment', 'comments.send'])(
-      'posts its comment once from %s and leaves the dialog alone',
+      'posts its comment once from %s, and a second press leaves the dialog alone',
       async label => {
         const { onSubmit, onComment } = await renderCommentDialog();
         screen.getByLabelText(label).focus();
+        await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        expect(onComment).toHaveBeenCalledTimes(1);
         await userEvent.keyboard('{Control>}{Enter}{/Control}');
         expect(onComment).toHaveBeenCalledTimes(1);
         expect(onSubmit).not.toHaveBeenCalled();
       }
     );
 
-    test('submits the dialog from its other buttons', async () => {
+    test('leaves the dialog alone from its other buttons', async () => {
       const { onSubmit, onComment } = await renderCommentDialog();
-      screen.getByLabelText('comments.reactions.add').focus();
+      fireEvent.keyDown(screen.getByLabelText('comments.reactions.add'), ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onComment).not.toHaveBeenCalled();
+    });
+
+    test('leaves the dialog alone when the focus falls from it to the dialog or the page', async () => {
+      const { onSubmit, onComment } = await renderCommentDialog();
+      const dialog = screen.getByRole('dialog');
+
+      dialog.focus();
+      await userEvent.keyboard('{Control>}{Enter}{/Control}');
+      fireEvent.keyDown(document.body, ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onComment).not.toHaveBeenCalled();
+
+      field().focus();
+      dialog.focus();
       await userEvent.keyboard('{Control>}{Enter}{/Control}');
       expect(onSubmit).toHaveBeenCalledTimes(1);
-      expect(onComment).not.toHaveBeenCalled();
+    });
+
+    test('gives the key back once another control is clicked, also when a click does not focus it', async () => {
+      const { onSubmit } = await renderCommentDialog();
+      const dialog = screen.getByRole('dialog');
+      dialog.focus();
+
+      fireEvent.pointerDown(dialog);
+      fireEvent.keyDown(dialog, ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      fireEvent.pointerDown(field());
+      fireEvent.keyDown(dialog, ctrlEnter);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
     });
   });
 });

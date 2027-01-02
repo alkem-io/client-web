@@ -1,12 +1,22 @@
 import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'lucide-react';
-import { type PointerEvent, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactElement,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
-import { hasRenderableText } from '@/crd/components/comment/messageText';
+import { hasRenderableText, isVoiceOnly } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/components/comment/types';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
+import { useComposerEscape } from '@/crd/hooks/useComposerEscape';
 import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -15,8 +25,17 @@ import { ChatMessageBubble } from './ChatMessageBubble';
 import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
 import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
+import { VoiceRecordingBar } from './VoiceRecordingBar';
+
+/** What a host can ask of the thread. */
+export type ChatThreadHandle = {
+  /** Whether the focus is anywhere in the chat, its header included. */
+  hasFocus: () => boolean;
+  focusComposer: () => void;
+};
 
 type ChatThreadViewProps = {
+  ref?: Ref<ChatThreadHandle>;
   conversation?: ChatThreadHeader;
   messages: ChatMessage[];
   /** Messages may be on their way (session starting, sync catching up, history loading): shows the loading bar. */
@@ -81,16 +100,34 @@ type ChatThreadViewProps = {
   onRemoveAttachment?: (id: string) => void;
   attachmentError?: string;
   acceptMimeTypes?: string;
+  /** Voice messages can be recorded: the composer offers the microphone beside its attach control. */
+  onStartVoiceMessage?: () => void;
+  /** A voice message is being recorded: its bar takes the composer's place. */
+  voiceRecording?: { startedAt: number; isSending?: boolean; onCancel: () => void; onSend: () => void };
 };
 
 /** How close to the bottom still counts as reading the latest message. */
 const FOLLOW_THRESHOLD_PX = 80;
+/** How long after the reader's input a scroll up can still be theirs. */
+const READER_SCROLL_MS = 500;
+/** What the reader scrolls with; `pointerdown` is for the scrollbar. */
+const READER_SCROLL_INPUTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 /** How long a message brought into view from a quote stays highlighted. */
 const HIGHLIGHT_MS = 1500;
+
+const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/** The chat around a thread, its header included. Marked, since a call's dialog holds the call as well as its chat. */
+const chatOf = (thread: Element | null) => thread?.closest('[data-chat]') ?? thread;
 
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
 const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
+
+const layoutOf = ({ scrollHeight, clientHeight, scrollTop }: HTMLElement) => ({
+  heights: `${scrollHeight}/${clientHeight}`,
+  scrollTop,
+});
 
 /** The first row with a time that is in view, and its top edge: what the reader sees keeps its place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
@@ -111,6 +148,7 @@ const measureAnchor = (scroller: HTMLElement) => {
  * message on a tap (touch has no hover), and is always there for screen readers.
  */
 export function ChatThreadView({
+  ref,
   conversation,
   messages,
   messagesLoading,
@@ -146,9 +184,13 @@ export function ChatThreadView({
   onRemoveAttachment,
   attachmentError,
   acceptMimeTypes,
+  onStartVoiceMessage,
+  voiceRecording,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
+  const threadRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const playingVoiceRef = useRef<HTMLAudioElement>(undefined);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
   // The ref is what the scroll and resize handlers read; the state shows the jump button.
@@ -160,6 +202,9 @@ export function ChatThreadView({
   // A quoted message that is not loaded yet, paged back for until it is.
   const [seekingId, setSeekingId] = useState<string>();
   const anchorRef = useRef<{ id: string; top: number }>(undefined);
+  // The heights of the thread and of what shows of it, and its position, when it last scrolled or was resized.
+  const layoutRef = useRef<ReturnType<typeof layoutOf>>(undefined);
+  const readerInputAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   // A row without a time (an intro above the conversation) stays first while older pages go in below it.
   const firstMessageId = messages.find(message => message.timestampMs > 0)?.id ?? null;
@@ -168,12 +213,11 @@ export function ChatThreadView({
 
   // A tap (any pointer that cannot hover) toggles the message's time open and
   // closed. Taps on the message's own controls — reactions, links, media — pass.
-  const toggleRevealedOnTap = (id: string) => (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse') return;
+  const toggleRevealedOnTap = (id: string, event: MouseEvent<HTMLDivElement>) => {
     // React bubbles events from portalled popovers (the emoji picker) through the
     // message; only a tap on the message itself toggles it.
     if (!event.currentTarget.contains(event.target as Node)) return;
-    if ((event.target as HTMLElement).closest('button, a')) return;
+    if ((event.target as HTMLElement).closest('button, a, input, video')) return;
     setRevealedIds(previous => {
       const next = new Set(previous);
       if (!next.delete(id)) next.add(id);
@@ -198,6 +242,33 @@ export function ChatThreadView({
 
   const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
 
+  const isRecording = voiceRecording !== undefined;
+  const onCancelRecording = voiceRecording?.onCancel;
+  // Escape drops the recording, the edit or the reply before it reaches what the thread is in, which would otherwise step back or close.
+  useComposerEscape(
+    composerRef,
+    onCancelRecording ?? (editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined)
+  );
+
+  // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
+  // focus on the page. Not to the composer, which would open the keyboard on a phone. Someone typing elsewhere
+  // when a conversation opens by itself keeps their place. A frame later: a panel that opens together with the
+  // conversation first notes what had the focus, to give it back when it closes.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (!chatOf(threadRef.current)?.contains(focused) && !focused?.closest(EDITABLE)) {
+        threadRef.current?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    hasFocus: () => chatOf(threadRef.current)?.contains(document.activeElement) ?? false,
+    focusComposer,
+  }));
+
   const startReply = (id: string) => {
     onReply?.(id);
     focusComposer();
@@ -218,6 +289,29 @@ export function ChatThreadView({
     focusComposer();
   };
 
+  // The composer that replaces the recording bar takes over its focus, unless the user is working elsewhere.
+  useEffect(() => {
+    if (!isRecording) return;
+    return () => {
+      if (document.activeElement === document.body) focusComposer();
+    };
+  }, [isRecording]);
+  // On document, because a click in the chat takes the focus off the bar. It runs before the panel's own
+  // Escape, which would step back or close and lose the recording.
+  useEffect(() => {
+    if (!onCancelRecording) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // The chat has no text field while it records: one that holds the focus is elsewhere on the page.
+      if ((event.target as HTMLElement).closest('input:not([type="range"]), textarea, [contenteditable="true"]'))
+        return;
+      // An overlay opened over the chat since then (search, a drawer) closes first.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (claimEscape(event)) onCancelRecording();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onCancelRecording]);
+
   // Confined to the thread's own scroller, like `jumpToLatest`. False when the message is not shown.
   const scrollToMessage = (id: string) => {
     const scroller = scrollerRef.current;
@@ -226,6 +320,8 @@ export function ChatThreadView({
     );
     if (!scroller || !row) return false;
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    // A page that just loaded changed the heights: this scroll is still a move away from the latest message.
+    layoutRef.current = layoutOf(scroller);
     scroller.scrollTop += offset - scroller.clientHeight / 3;
     setHighlightedId(id);
     return true;
@@ -285,10 +381,23 @@ export function ChatThreadView({
       } else {
         keepPlace(scroller);
       }
+      layoutRef.current = layoutOf(scroller);
     });
     observer.observe(scroller);
     observer.observe(content);
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const noteInput = (event: Event) => {
+      readerInputAtRef.current = event.timeStamp;
+    };
+    for (const type of READER_SCROLL_INPUTS) scroller.addEventListener(type, noteInput, { passive: true });
+    return () => {
+      for (const type of READER_SCROLL_INPUTS) scroller.removeEventListener(type, noteInput);
+    };
   }, []);
 
   // A consumer may pass new handlers on every render; the rows get handlers that keep their identity, so a new
@@ -310,7 +419,7 @@ export function ChatThreadView({
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={threadRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* One place for every loading state: a bar under the panel header, over the scroller, so it never moves the messages. */}
         {messagesLoading && (
@@ -325,6 +434,16 @@ export function ChatThreadView({
           ref={scrollerRef}
           onScroll={event => {
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            const previous = layoutRef.current;
+            const layout = layoutOf(event.currentTarget);
+            layoutRef.current = layout;
+            const resized = previous !== undefined && previous.heights !== layout.heights;
+            const readerScrolledUp =
+              previous !== undefined &&
+              layout.scrollTop < previous.scrollTop &&
+              event.timeStamp - readerInputAtRef.current < READER_SCROLL_MS;
+            // The new layout moved the thread, not the reader: the resize observer takes it back to the latest message.
+            if (resized && followingRef.current && !readerScrolledUp) return;
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
             anchorRef.current = measureAnchor(event.currentTarget);
           }}
@@ -332,7 +451,16 @@ export function ChatThreadView({
           // No browser scroll anchoring: the thread keeps its place itself. `relative`: rows measure from the scroller.
           className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
         >
-          <div ref={contentRef} className="flex flex-1 flex-col">
+          <div
+            ref={contentRef}
+            // One voice message at a time. Capture, because `play` does not bubble.
+            onPlayCapture={({ target }) => {
+              if (!(target instanceof HTMLAudioElement)) return;
+              if (playingVoiceRef.current !== target) playingVoiceRef.current?.pause();
+              playingVoiceRef.current = target;
+            }}
+            className="flex flex-1 flex-col"
+          >
             {/* Takes no height, so it showing or not never moves the messages. */}
             <div className="h-0">
               <EndSentinel onVisible={hasOlder && !isLoadingOlder && !messagesLoading ? onLoadOlder : undefined} />
@@ -391,17 +519,7 @@ export function ChatThreadView({
         )}
       </div>
       {onSendMessage && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the textarea inside; the cancel button is the keyboard path
-        <div
-          ref={composerRef}
-          className="shrink-0 border-t border-border p-2"
-          // Escape drops the edit or the reply before it reaches the panel, which would otherwise step back or close.
-          onKeyDown={event => {
-            if (!(editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
-            if (editTarget) onCancelEdit?.();
-            else onCancelReply?.();
-          }}
-        >
+        <div ref={composerRef} className="shrink-0 border-t border-border p-2">
           {editTarget && (
             <div
               data-testid="chat-edit-banner"
@@ -439,7 +557,11 @@ export function ChatThreadView({
                     className="text-caption text-muted-foreground"
                   />
                 ) : (
-                  <span className="truncate text-caption text-muted-foreground">{t('reply.attachment')}</span>
+                  <span className="truncate text-caption text-muted-foreground">
+                    {t(
+                      isVoiceOnly(replyTarget.content, replyTarget.attachments) ? 'voice.message' : 'reply.attachment'
+                    )}
+                  </span>
                 )}
               </div>
               <button
@@ -452,28 +574,42 @@ export function ChatThreadView({
               </button>
             </div>
           )}
-          <CommentInput
-            currentUser={currentUser}
-            // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
-            onSubmit={content => {
-              if (!editTarget) jumpToLatest();
-              onSendMessage(content);
-            }}
-            disabled={isSending || isAwaitingGuidanceResponse}
-            refocusAfterSubmit={true}
-            placeholder={t('thread.messagePlaceholder')}
-            value={draft}
-            onValueChange={onDraftChange}
-            mentionSearch={mentionSearch}
-            submitLabel={editTarget ? t('edit.save') : undefined}
-            mentionUnresolved={mentionUnresolved}
-            attachmentsEnabled={attachmentsEnabled && !editTarget}
-            attachments={attachments}
-            onAttachFiles={onAttachFiles}
-            onRemoveAttachment={onRemoveAttachment}
-            attachmentError={attachmentError}
-            acceptMimeTypes={acceptMimeTypes}
-          />
+          {voiceRecording ? (
+            <VoiceRecordingBar
+              startedAt={voiceRecording.startedAt}
+              isSending={voiceRecording.isSending}
+              onCancel={voiceRecording.onCancel}
+              // Sending takes the reader to their message, as the composer's own send does.
+              onSend={() => {
+                jumpToLatest();
+                voiceRecording.onSend();
+              }}
+            />
+          ) : (
+            <CommentInput
+              currentUser={currentUser}
+              // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
+              onSubmit={content => {
+                if (!editTarget) jumpToLatest();
+                onSendMessage(content);
+              }}
+              disabled={isSending || isAwaitingGuidanceResponse}
+              refocusAfterSubmit={true}
+              placeholder={t('thread.messagePlaceholder')}
+              value={draft}
+              onValueChange={onDraftChange}
+              mentionSearch={mentionSearch}
+              submitLabel={editTarget ? t('edit.save') : undefined}
+              mentionUnresolved={mentionUnresolved}
+              attachmentsEnabled={attachmentsEnabled && !editTarget}
+              attachments={attachments}
+              onAttachFiles={onAttachFiles}
+              onRemoveAttachment={onRemoveAttachment}
+              attachmentError={attachmentError}
+              acceptMimeTypes={acceptMimeTypes}
+              onStartVoiceMessage={onStartVoiceMessage}
+            />
+          )}
         </div>
       )}
     </div>
@@ -493,7 +629,7 @@ type ThreadRowProps = MessageRunFlags & {
   onEdit?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onJumpToMessage: (id: string) => void;
-  onTap: (id: string) => (event: PointerEvent<HTMLDivElement>) => void;
+  onTap: (id: string, event: MouseEvent<HTMLDivElement>) => void;
   onCallBack?: () => void;
 };
 
@@ -521,6 +657,8 @@ function ThreadRow({
   onCallBack,
 }: ThreadRowProps) {
   const { t } = useTranslation('crd-chat');
+  // Whether the press that just ended was a tap: not every browser gives a click its pointer type.
+  const tappedRef = useRef(false);
   const ms = message.timestampMs;
   const hasTime = ms > 0;
   // A sent message that is still there; only those offer actions.
@@ -626,10 +764,19 @@ function ThreadRow({
             )}
           </div>
         ) : hasTime ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a tap only shows what hover and keyboard focus already reach
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users focus the bubble for the time and the actions directly
           <div
             data-chat-message={true}
             data-message-id={message.id}
-            onPointerUp={onTap(message.id)}
+            onPointerUp={event => {
+              tappedRef.current = event.pointerType !== 'mouse';
+            }}
+            // Not before the click: it would land on the actions the tap has just shown under the finger.
+            onClick={event => {
+              if (tappedRef.current) onTap(message.id, event);
+              tappedRef.current = false;
+            }}
             className={cn('flex flex-col rounded-lg transition-colors duration-700', highlighted && 'bg-primary/10')}
           >
             <span className="sr-only">{exactTime}</span>

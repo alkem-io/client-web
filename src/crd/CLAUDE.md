@@ -59,6 +59,11 @@ handle `<img> onLoad` locally. Lifting these into consumers would force a
 per-item wrapper component wherever the media sits in a list, for no behavioural
 change.
 
+The same goes for a component that draws its own controls for a media element it
+renders: playing, pausing and seeking *that element*, and mirroring its `onPlay`,
+`onPause`, `onEnded` and `onLoadedMetadata` into local state, stay inside it
+(`VoicePlayer.tsx`).
+
 Still a prop, as always, if the *consumer* needs to know: a card that reports a
 broken preview upward takes an `onPreviewError` prop. The exception covers
 rendering state the component keeps to itself, nothing more.
@@ -355,7 +360,7 @@ import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 - In a dialog with several steps or views, mark the primary action of each, with **at most one marked button mounted at a time**.
 - When a form rendered through a slot or a child component holds the submit button, mark it there.
 - **Mark nothing** in a read-only dialog (its buttons only close it or open something else), a picker where choosing a row is the action, or a full-screen editor. The shortcut then does nothing, also not in a dialog below.
-- A control that acts on the key itself puts `data-dialog-submit-ignore=""` on that control, not on a wrapper around it: the shortcut stays out while the focus is on or inside the marked element. `CommentInput` marks its text field and its Send button, so its other buttons (attach, mention, emoji) still submit the dialog.
+- A part of a dialog that sends something of its own, such as `CommentInput` or `CommentThread`, and the chat panel above a dialog, handles the key itself and puts `data-dialog-submit-ignore=""` on its root element, around all its buttons. The shortcut stays out while the focus is anywhere inside it, and when the focus falls out of it to the dialog or the page, until the user goes to another control of the dialog.
 - Do not add a Cmd/Ctrl+Enter handler to a dialog: the marked button already gets a real click, with its validation, disabled and busy states.
 
 `src/crd/lib/dialogSubmitInventory.test.ts` fails for a new dialog that is neither marked nor listed there. List it under `SUBMIT_IN_CHILD` with the file that renders its submit button, or under `NO_SUBMIT` with the reason it has none.

@@ -1,6 +1,7 @@
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import type { ChatCall, ChatListItem, ChatMessage, GroupMember } from '@/crd/components/chat/types';
 import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
+import { isVoiceOnly } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, CommentReaction } from '@/crd/components/comment/types';
 import type { RingingRing } from '@/main/userMessaging/matrix/matrixEvents';
 import type { SenderProfile } from '@/main/userMessaging/matrix/toConversationMessage';
@@ -174,6 +175,7 @@ export const mapConversationToListItem = (
     // A media-only message carries no body text, so the row needs the attachment
     // count to render something instead of an empty preview line.
     lastMessageAttachmentCount: conv.lastMessage?.attachments.length,
+    lastMessageIsVoice: conv.lastMessage && isVoiceOnly(conv.lastMessage.message, conv.lastMessage.attachments),
     lastMessageCall: conv.lastMessage && chatCallOf(conv.lastMessage, currentUserId)?.kind,
     lastMessageTimestamp: conv.lastMessage ? formatTimestamp(conv.lastMessage.timestamp) : undefined,
     unreadCount: conv.unreadCount,
@@ -211,7 +213,7 @@ const replyToOf = (
     const preview = replyPreviews?.get(id);
     if (preview === null) return { id, isLoading: true };
     if (preview === undefined) return { id, isMissing: true };
-    return preview.deleted ? { id, isDeleted: true } : { id, excerpt: preview.excerpt };
+    return preview.deleted ? { id, isDeleted: true } : { id, excerpt: preview.excerpt, isVoice: preview.isVoice };
   }
   if (parent.deleted) return { id: parent.id, isDeleted: true };
   return {
@@ -219,6 +221,7 @@ const replyToOf = (
     authorName: parent.sender?.displayName,
     // A file sent without text is quoted by its name.
     excerpt: parent.message || parent.attachments[0]?.displayName,
+    isVoice: isVoiceOnly(parent.message, parent.attachments),
     formattedBody: parent.formattedBody,
     mentions: parent.mentions,
   };

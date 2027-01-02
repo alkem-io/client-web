@@ -1,5 +1,5 @@
-import { act, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { ConversationThread } from './ConversationThread';
 
@@ -18,6 +18,10 @@ type View = {
   onRemoveAttachment: (id: string) => void;
   newTabLinks?: string;
   messages: ChatMessage[];
+  onStartVoiceMessage?: () => void;
+  voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void };
+  attachmentError?: string;
+  isSending?: boolean;
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -113,12 +117,13 @@ describe('native conversation composer', () => {
     expect(onDraftChange).toHaveBeenCalledExactlyOnceWith('hi there');
   });
 
-  it.each([true, false])('waits for native text acknowledgement before uploading a file (%s)', async confirmed => {
-    let acknowledge!: (accepted: boolean) => void;
-    const pending = new Promise<boolean>(resolve => {
-      acknowledge = resolve;
-    });
-    const send = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(true);
+  const photo = (name = 'photo.png') => new File(['original'], name, { type: 'image/png' });
+  const uploaded = (name = 'photo.png') => ({
+    externalReference: 'mxc://matrix.test/media-1',
+    displayName: name,
+    mimeType: 'image/png',
+  });
+  const renderComposer = (send = vi.fn().mockResolvedValue(true)) => {
     render(
       <ConversationThread
         conversationId="conversation"
@@ -129,68 +134,99 @@ describe('native conversation composer', () => {
         sendEvent={send}
       />
     );
-    const selected = new File(['original'], 'résumé.png', { type: 'image/png' });
-    act(() => harness.view?.onAttachFiles([selected]));
+    return send;
+  };
+  const submit = async (text: string) => {
+    let sent: boolean | undefined;
+    await act(async () => {
+      sent = await renderedView().onSendMessage(text);
+    });
+    return sent;
+  };
+
+  it('text and an image are one send, and the draft leaves the composer only once the image is uploaded', async () => {
+    let finishUpload!: (value: { content_uri: string }) => void;
+    upload.mockReturnValueOnce(new Promise(resolve => (finishUpload = resolve)));
+    const send = renderComposer();
+    const selected = photo('résumé.png');
+    act(() => renderedView().onAttachFiles([selected]));
     let sending!: Promise<boolean>;
     act(() => {
-      sending = renderedView().onSendMessage('draft text');
+      sending = renderedView().onSendMessage('caption');
     });
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
-    expect(send).toHaveBeenCalledExactlyOnceWith('draft text', undefined, undefined);
-    expect(upload).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledExactlyOnceWith(
+      'POST',
+      '/upload',
+      { filename: 'résumé.png' },
+      selected,
+      expect.objectContaining({ prefix: '/_matrix/media/v3' })
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(drafts.clear).not.toHaveBeenCalled();
+
     await act(async () => {
-      acknowledge(confirmed);
-      await sending;
+      finishUpload({ content_uri: 'mxc://matrix.test/media-1' });
+      expect(await sending).toBe(true);
     });
-    if (confirmed) {
-      expect(drafts.set).not.toHaveBeenCalled();
-      expect(upload).toHaveBeenCalledExactlyOnceWith(
-        'POST',
-        '/upload',
-        { filename: 'résumé.png' },
-        selected,
-        expect.objectContaining({ prefix: '/_matrix/media/v3' })
-      );
-      expect(send).toHaveBeenLastCalledWith('', {
-        externalReference: 'mxc://matrix.test/media-1',
-        displayName: 'résumé.png',
-        mimeType: 'image/png',
-      });
-    } else {
-      expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'draft text');
-      expect(upload).not.toHaveBeenCalled();
-      expect(send).toHaveBeenCalledTimes(1);
-    }
+    expect(send).toHaveBeenCalledExactlyOnceWith('caption', uploaded('résumé.png'), undefined);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+    expect(drafts.set).not.toHaveBeenCalled();
+    expect(renderedView().attachments).toEqual([]);
   });
 
-  it('a rejected reference send preserves the uploaded reference without restoring confirmed text', async () => {
-    const send = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true);
-    render(
-      <ConversationThread
-        conversationId="conversation"
-        roomId="room"
-        attachmentsAllowed={true}
-        messages={[]}
-        messagesLoading={false}
-        sendEvent={send}
-      />
+  it('with several files the text goes with the first, and the others follow without text', async () => {
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo('a.png'), photo('b.png'), photo('c.png')]));
+    expect(await submit('caption')).toBe(true);
+    expect(send.mock.calls).toEqual([
+      ['caption', uploaded('a.png'), undefined],
+      ['', uploaded('b.png')],
+      ['', uploaded('c.png')],
+    ]);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+  });
+
+  it('an image without text is sent alone and leaves the draft as it is', async () => {
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('')).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith('', uploaded());
+    expect(drafts.clear).not.toHaveBeenCalled();
+  });
+
+  it('a failed upload posts nothing and keeps both the text and the file', async () => {
+    upload.mockRejectedValueOnce(new Error('HTTP 500'));
+    const send = renderComposer();
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('caption')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(drafts.clear).not.toHaveBeenCalled();
+    expect(renderedView().attachments).toHaveLength(1);
+  });
+
+  it('a captioned send that is not confirmed puts the text back, and the retry does not upload again', async () => {
+    const send = renderComposer(vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true));
+    act(() => renderedView().onAttachFiles([photo()]));
+    expect(await submit('caption')).toBe(false);
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'caption');
+    expect(renderedView().attachments).toHaveLength(1);
+
+    expect(await submit('caption')).toBe(true);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenLastCalledWith('caption', uploaded(), undefined);
+  });
+
+  it('a later file that is not confirmed does not bring back the text already sent', async () => {
+    const send = renderComposer(
+      vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true)
     );
-    act(() => harness.view?.onAttachFiles([new File(['original'], 'photo.png', { type: 'image/png' })]));
-    await act(async () => {
-      expect(await renderedView().onSendMessage('confirmed text')).toBe(false);
-    });
+    act(() => renderedView().onAttachFiles([photo('a.png'), photo('b.png')]));
+    expect(await submit('caption')).toBe(false);
     expect(drafts.set).not.toHaveBeenCalled();
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
-    await act(async () => {
-      expect(await renderedView().onSendMessage('')).toBe(true);
-    });
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenLastCalledWith('', {
-      externalReference: 'mxc://matrix.test/media-1',
-      displayName: 'photo.png',
-      mimeType: 'image/png',
-    });
-    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
+    expect(renderedView().attachments).toHaveLength(1);
+
+    expect(await submit('')).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('', uploaded('b.png'));
   });
 });
 
@@ -318,7 +354,8 @@ describe('replies', () => {
     await act(async () => {
       await renderedView().onSendMessage('caption');
     });
-    for (const call of send.mock.calls) expect(call[2]).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0][2]).toBeUndefined();
   });
 });
 
@@ -603,5 +640,111 @@ describe('edits', () => {
 
     rerender({ canReply: false });
     expect(renderedView().onEdit).toBeUndefined();
+  });
+});
+
+describe('voice messages', () => {
+  const isTypeSupported = vi.fn<(mimeType: string) => boolean>();
+  const getUserMedia = vi.fn();
+  /** The smallest recording there is: an Opus header and one packet. */
+  const RECORDED = new Uint8Array([0x63, 0xa2, 0x81, 1, 0xa3, 0x85, 0x81, 0, 0, 0x80, 0xf8]);
+  class StubRecorder {
+    static isTypeSupported = isTypeSupported;
+    state = 'inactive';
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+    constructor(readonly stream: MediaStream) {}
+    start() {
+      this.state = 'recording';
+    }
+    stop() {
+      this.state = 'inactive';
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob([RECORDED]) });
+        this.onstop?.();
+      });
+    }
+  }
+  const renderThread = () => {
+    const send = vi.fn().mockResolvedValue(true);
+    const { unmount } = render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={true}
+        canReply={true}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={send}
+      />
+    );
+    return { send, unmount };
+  };
+  const startRecording = () => act(async () => renderedView().onStartVoiceMessage?.());
+
+  beforeEach(() => {
+    isTypeSupported.mockReset().mockImplementation(mimeType => mimeType === 'audio/webm;codecs=opus');
+    getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    vi.stubGlobal('MediaRecorder', StubRecorder);
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = async () => ({ getChannelData: () => new Float32Array(1000).fill(0.5) });
+      }
+    );
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('records and sends a voice message as a voice attachment', async () => {
+    let uploaded: (value: { content_uri: string }) => void = () => {};
+    upload.mockImplementationOnce(() => new Promise(resolve => (uploaded = resolve)));
+    const { send } = renderThread();
+    expect(renderedView().onEdit).toBeTypeOf('function');
+    await startRecording();
+    expect(renderedView().voiceRecording?.startedAt).toBeTypeOf('number');
+    expect(renderedView().onEdit).toBeUndefined();
+
+    act(() => renderedView().voiceRecording?.onSend());
+    await waitFor(() => expect(renderedView().voiceRecording).toBeUndefined());
+    expect(renderedView().isSending).toBe(true);
+    expect(renderedView().onEdit).toBeUndefined();
+    await act(async () => uploaded({ content_uri: 'mxc://matrix.test/media-1' }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledExactlyOnceWith('', {
+        externalReference: 'mxc://matrix.test/media-1',
+        displayName: 'Voice message.ogg',
+        mimeType: 'audio/ogg',
+        voice: { durationMs: expect.any(Number), waveform: Array(100).fill(1024) },
+      })
+    );
+    expect(upload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(renderedView().onEdit).toBeTypeOf('function'));
+  });
+
+  it('offers the microphone only where the browser can record', () => {
+    const { unmount } = renderThread();
+    expect(renderedView().onStartVoiceMessage).toBeTypeOf('function');
+    unmount();
+    isTypeSupported.mockReturnValue(false);
+    renderThread();
+    expect(renderedView().onStartVoiceMessage).toBeUndefined();
+  });
+
+  it('shows the microphone error on the composer error line', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    renderThread();
+    await startRecording();
+    expect(renderedView().attachmentError).toBe('comments.attachments.micUnavailable');
+
+    // Trying again starts clean: the line does not outlive a recording that then works.
+    getUserMedia.mockReturnValueOnce(new Promise(() => {}));
+    await startRecording();
+    expect(renderedView().attachmentError).toBeUndefined();
+
+    act(() => renderedView().onAttachFiles([new File(['text'], 'notes.txt', { type: 'text/plain' })]));
+    expect(renderedView().attachmentError).toBe('comments.attachments.errorUnsupportedType');
   });
 });

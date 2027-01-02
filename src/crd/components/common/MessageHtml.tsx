@@ -7,7 +7,7 @@ import rehypeSanitize from 'rehype-sanitize';
 import type { Plugin } from 'unified';
 import { MentionChip } from '@/crd/components/comment/MentionChip';
 import { cn } from '@/crd/lib/utils';
-import { type NewTabLinks, opensInNewTab } from './MarkdownContent';
+import { type NewTabLinks, opensInNewTab, showsAsText } from './MarkdownContent';
 
 /**
  * What a message written by any Matrix client may hold: text formatting, lists, quotes, code,
@@ -96,16 +96,22 @@ const matrixUserIdOf = (href: string | undefined): string | undefined => {
 function Anchor({ node: _node, href, children }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) {
   const { mentions, newTabLinks, linksAsText } = useContext(LinkContext);
   const opensNewTab = (address: string | undefined) => Boolean(newTabLinks && opensInNewTab(address, newTabLinks));
+  const asText = (address: string | undefined) =>
+    linksAsText || Boolean(newTabLinks && showsAsText(address, newTabLinks));
   const userId = matrixUserIdOf(href);
   if (userId && mentions && Object.hasOwn(mentions, userId)) {
     const actor = mentions[userId];
     // An actor that no longer resolves keeps the name the message was written with, which some clients write with its `@`.
     if (!actor) return typeof children === 'string' && children.startsWith('@') ? children : <>@{children}</>;
     return (
-      <MentionChip name={actor.name} href={linksAsText ? undefined : actor.href} newTab={opensNewTab(actor.href)} />
+      <MentionChip
+        name={actor.name}
+        href={asText(actor.href) ? undefined : actor.href}
+        newTab={opensNewTab(actor.href)}
+      />
     );
   }
-  if (linksAsText) return <span>{children}</span>;
+  if (asText(href)) return <span>{children}</span>;
   const newTab = opensNewTab(href);
   return (
     <a href={href} {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}>

@@ -1,4 +1,5 @@
 import { MessageCircle, PhoneCall, X } from 'lucide-react';
+import { ChatUnreadBadge } from '@/crd/components/chat/ChatUnreadBadge';
 import { cn } from '@/crd/lib/utils';
 
 type FloatingChatLauncherProps = {
@@ -67,10 +68,10 @@ export function FloatingChatLauncher({
         <MessageCircle aria-hidden="true" className="size-5" />
       )}
       {showBadge && (
-        <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full border-2 border-background bg-destructive text-badge text-white">
-          <span aria-hidden="true">{unreadCount > 9 ? '9+' : unreadCount}</span>
+        <>
+          <ChatUnreadBadge count={unreadCount} className="-right-0.5 -top-0.5" />
           <span className="sr-only">{unreadLabel}</span>
-        </span>
+        </>
       )}
     </button>
   );
